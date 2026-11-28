@@ -35,6 +35,8 @@ async function seedDemo() {
   await mongoose.connect(uri);
 
   console.log("Cleaning up previous demo data...");
+  await Shipment.deleteMany({ challanNo: { $in: ["CH/2526/0001", "CH/2526/0002"] } });
+  await Shipment.deleteMany({ shipmentNo: { $in: ["1", "CH/2526/0001", "CH/2526/0002"] } });
   // Clear demo users & related records
   const demoEmails = [
     "ramesh@mahavirsteel.com",
@@ -49,6 +51,7 @@ async function seedDemo() {
       Customer.deleteMany({ ownerId: { $in: demoUserIds } }),
       Order.deleteMany({ ownerId: { $in: demoUserIds } }),
       Payment.deleteMany({ ownerId: { $in: demoUserIds } }),
+      Shipment.deleteMany({ ownerId: { $in: demoUserIds } }),
       FollowUp.deleteMany({ ownerId: { $in: demoUserIds } }),
       Activity.deleteMany({ ownerId: { $in: demoUserIds } }),
       Attachment.deleteMany({ ownerId: { $in: demoUserIds } }),
@@ -83,6 +86,29 @@ async function seedDemo() {
       invoicePrefix: "INV",
       quotationPrefix: "QT",
     });
+  }
+
+  // Ensure Admin User exists
+  console.log("Ensuring Admin user exists...");
+  let adminUser = await User.findOne({ email: "admin@mahavirsteel.com" });
+  const adminPasswordHash = await bcrypt.hash("Admin@123456", 10);
+  if (!adminUser) {
+    adminUser = await User.create({
+      name: "Super Admin",
+      email: "admin@mahavirsteel.com",
+      passwordHash: adminPasswordHash,
+      role: "admin",
+      isActive: true,
+      mustChangePassword: false,
+    });
+    console.log(`✅ Admin created: ${adminUser.email} / Admin@123456`);
+  } else {
+    adminUser.passwordHash = adminPasswordHash;
+    adminUser.failedLogins = 0;
+    adminUser.lockedUntil = undefined;
+    adminUser.isActive = true;
+    await adminUser.save();
+    console.log(`✅ Admin verified: ${adminUser.email} / Admin@123456`);
   }
 
   // Ensure Godown Products exist
@@ -146,6 +172,7 @@ async function seedDemo() {
         productId: prod._id,
         type: "OPENING",
         qty: p.openingStock,
+        byUserId: adminUser._id,
         note: "Initial opening stock migrated",
         at: new Date(),
       });
@@ -561,10 +588,13 @@ async function seedDemo() {
   await Shipment.create({
     ownerId: staff1._id,
     orderId: ord7._id,
-    shipmentNo: 1,
+    shipmentNo: "CH/2526/0001",
     challanNo: "CH/2526/0001",
-    items: ord7.items.map((it: { _id?: unknown; qty: number }) => ({
-      orderItemId: it._id,
+    items: ord7.items.map((it: { _id?: unknown; description: string; size?: string; unit?: string; qty: number }) => ({
+      orderItemId: it._id ? String(it._id) : "item-1",
+      description: it.description,
+      size: it.size || "",
+      unit: it.unit || "NOS",
       qty: it.qty,
     })),
     transporter: "VRL Logistics Ltd",
@@ -637,10 +667,13 @@ async function seedDemo() {
   await Shipment.create({
     ownerId: staff2._id,
     orderId: ord8._id,
-    shipmentNo: 1,
+    shipmentNo: "CH/2526/0002",
     challanNo: "CH/2526/0002",
-    items: ord8.items.map((it: { _id?: unknown; qty: number }) => ({
-      orderItemId: it._id,
+    items: ord8.items.map((it: { _id?: unknown; description: string; size?: string; unit?: string; qty: number }) => ({
+      orderItemId: it._id ? String(it._id) : "item-1",
+      description: it.description,
+      size: it.size || "",
+      unit: it.unit || "NOS",
       qty: it.qty,
     })),
     transporter: "Local Tata 407",
