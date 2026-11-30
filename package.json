@@ -10,7 +10,8 @@
     "test": "vitest run",
     "seed:admin": "tsx scripts/seed-admin.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
-    "reset:data": "tsx scripts/reset-data.ts"
+    "reset:data": "tsx scripts/reset-data.ts",
+    "wipe:data": "tsx scripts/wipe-dummy-data.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
