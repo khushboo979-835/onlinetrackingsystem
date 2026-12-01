@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     const city = searchParams.get("city")?.trim() || "";
     const filterOwnerId = searchParams.get("ownerId")?.trim() || "";
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-    const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
+    const limit = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
     const skip = (page - 1) * limit;
 
     await connectDB();

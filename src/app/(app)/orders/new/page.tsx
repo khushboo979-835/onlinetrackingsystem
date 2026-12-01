@@ -13,7 +13,9 @@ import {
   Sparkles,
   Save,
   FileText,
-  Camera
+  Camera,
+  UserPlus,
+  X
 } from "lucide-react";
 import { calculateOrderTotals, formatINR } from "@/lib/totals";
 
@@ -71,7 +73,23 @@ export default function NewOrderPage() {
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState(preselectedCustomerId);
   const [loadingCustomers, setLoadingCustomers] = useState(true);
+  const [customersError, setCustomersError] = useState<string | null>(null);
   const [catalogProducts, setCatalogProducts] = useState<ProductCatalogItem[]>([]);
+
+  // Inline Quick-Add Party Modal State
+  const [showAddPartyModal, setShowAddPartyModal] = useState(false);
+  const [quickParty, setQuickParty] = useState({
+    name: "",
+    phone: "",
+    contactPerson: "",
+    city: "",
+    state: "",
+    gstin: "",
+  });
+  const [creatingParty, setCreatingParty] = useState(false);
+  const [partyModalError, setPartyModalError] = useState<string | null>(null);
+
+  const createRowId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
   // Form Fields
   const [items, setItems] = useState<ItemRow[]>([
@@ -148,7 +166,10 @@ export default function NewOrderPage() {
         });
 
         const uploadJson = await uploadRes.json();
-        fileUrl = uploadJson.secure_url || uploadJson.url;
+        fileUrl = uploadJson.secure_url || uploadJson.url || "";
+        if (!uploadRes.ok || !fileUrl) {
+          throw new Error(uploadJson?.error?.message || "Failed to upload document for scanning");
+        }
       }
 
       // 3. Call OCR Scan API
@@ -214,7 +235,7 @@ export default function NewOrderPage() {
 
   // Load customer list and godown product catalog
   useEffect(() => {
-    fetch("/api/customers?limit=50")
+    fetch("/api/customers?limit=200")
       .then((res) => res.json())
       .then((json) => {
         if (json.ok) {
@@ -222,9 +243,14 @@ export default function NewOrderPage() {
           if (preselectedCustomerId) {
             setSelectedCustomerId(preselectedCustomerId);
           }
+        } else {
+          setCustomersError(json.error?.message || "Failed to load parties");
         }
       })
-      .catch((err) => console.error("Error loading customers:", err))
+      .catch((err) => {
+        console.error("Error loading customers:", err);
+        setCustomersError("Failed to load parties. Please refresh the page.");
+      })
       .finally(() => setLoadingCustomers(false));
 
     fetch("/api/godown/products")
@@ -278,9 +304,87 @@ export default function NewOrderPage() {
     );
   };
 
+  const handleCreateQuickParty = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (creatingParty) return;
+
+    if (quickParty.name.trim().length < 2) {
+      setPartyModalError("Party name must be at least 2 characters");
+      return;
+    }
+
+    if (!quickParty.phone.trim()) {
+      setPartyModalError("Mobile number is required");
+      return;
+    }
+
+    setCreatingParty(true);
+    setPartyModalError(null);
+
+    try {
+      const res = await fetch("/api/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: quickParty.name.trim(),
+          phone: quickParty.phone.trim(),
+          contactPerson: quickParty.contactPerson.trim() || undefined,
+          city: quickParty.city.trim() || undefined,
+          state: quickParty.state.trim() || undefined,
+          gstin: quickParty.gstin.trim().toUpperCase() || undefined,
+        }),
+      });
+
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error?.message || "Failed to save party");
+      }
+
+      const created: CustomerOption = {
+        id: json.data.id,
+        name: json.data.name,
+        phone: json.data.phone,
+        city: quickParty.city.trim(),
+        state: quickParty.state.trim(),
+      };
+
+      setCustomers((prev) => [created, ...prev]);
+      setSelectedCustomerId(created.id);
+      setError(null);
+      setQuickParty({ name: "", phone: "", contactPerson: "", city: "", state: "", gstin: "" });
+      setShowAddPartyModal(false);
+    } catch (err: unknown) {
+      setPartyModalError(err instanceof Error ? err.message : "Failed to save party");
+    } finally {
+      setCreatingParty(false);
+    }
+  };
+
   const handleAddItem = (preset?: typeof QUICK_ITEMS[0]) => {
+    const emptyIdx = preset
+      ? items.findIndex((it) => !it.description.trim() && Number(it.rate) === 0)
+      : -1;
+
+    if (preset && emptyIdx !== -1) {
+      setItems((prev) =>
+        prev.map((it, idx) =>
+          idx === emptyIdx
+            ? {
+                ...it,
+                description: preset.desc,
+                size: preset.size,
+                unit: preset.unit,
+                qty: Number(it.qty) > 0 ? it.qty : 1,
+                rate: preset.rate,
+              }
+            : it
+        )
+      );
+      return;
+    }
+
     const newItem: ItemRow = {
-      id: Date.now().toString(),
+      id: createRowId(),
       description: preset ? preset.desc : "",
       size: preset ? preset.size : "",
       hsn: "7308",
@@ -293,7 +397,8 @@ export default function NewOrderPage() {
 
   const handleRemoveItem = (id: string) => {
     if (items.length <= 1) {
-      alert("At least one item is required");
+      setError("At least one item is required");
+      window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
     setItems((prev) => prev.filter((it) => it.id !== id));
@@ -308,18 +413,41 @@ export default function NewOrderPage() {
     );
   };
 
+  const showFormError = (msg: string) => {
+    setError(msg);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return; // Prevent double submit
 
     if (!selectedCustomerId) {
-      setError("Please select a party (customer) first");
+      showFormError("Please select a party (customer) first, or click '+ Add New Party' to add one.");
       return;
     }
 
     const hasEmptyDescription = items.some((it) => !it.description.trim());
     if (hasEmptyDescription) {
-      setError("All items must have a description");
+      showFormError("All items must have a description");
+      return;
+    }
+
+    const hasInvalidQty = items.some((it) => !(Number(it.qty) > 0));
+    if (hasInvalidQty) {
+      showFormError("All items must have a quantity greater than 0");
+      return;
+    }
+
+    const hasInvalidRate = items.some((it) => Number(it.rate) < 0 || it.rate === "");
+    if (hasInvalidRate) {
+      showFormError("Please enter a valid rate (0 or greater) for all items");
+      return;
+    }
+
+    const parsedAdvance = advancePercent === "" ? 50 : Number(advancePercent);
+    if (parsedAdvance < 0 || parsedAdvance > 100) {
+      showFormError("Required Advance (%) must be between 0 and 100");
       return;
     }
 
@@ -344,7 +472,7 @@ export default function NewOrderPage() {
           discountPercent: Number(discountPercent) || 0,
           gstPercent: Number(gstPercent) || 0,
           freight: Number(freight) || 0,
-          advanceRequiredPercent: Number(advancePercent) || 50,
+          advanceRequiredPercent: parsedAdvance,
           terms: terms.trim(),
           notes: notes.trim(),
         }),
@@ -358,7 +486,7 @@ export default function NewOrderPage() {
       router.push(`/orders/${json.data.id}`);
       router.refresh();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Save error");
+      showFormError(err instanceof Error ? err.message : "Save error");
       setSaving(false);
     }
   };
@@ -390,30 +518,70 @@ export default function NewOrderPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form noValidate onSubmit={handleSubmit} className="space-y-6">
         {/* Step 1: Customer Selection */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
+        <div
+          className={`bg-white p-6 rounded-2xl border shadow-sm space-y-4 ${
+            error && !selectedCustomerId ? "border-red-300 ring-2 ring-red-100" : "border-slate-200"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
               <Building2 className="w-5 h-5 text-blue-600" />
               <span>1. Select Party (Customer)</span>
             </h3>
-            <Link
-              href="/customers/new"
-              className="text-xs font-semibold text-blue-600 hover:underline"
+            <button
+              type="button"
+              onClick={() => {
+                setPartyModalError(null);
+                setShowAddPartyModal(true);
+              }}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline"
             >
-              + Add New Party
-            </Link>
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Add New Party</span>
+            </button>
           </div>
+
+          {customersError && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+              {customersError}
+            </div>
+          )}
 
           {loadingCustomers ? (
             <p className="text-xs text-slate-400">Loading parties...</p>
+          ) : customers.length === 0 ? (
+            <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-amber-900">No parties added yet</p>
+                <p className="text-xs text-amber-700 mt-0.5">
+                  Add a party first to select it and generate this quotation.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPartyModalError(null);
+                  setShowAddPartyModal(true);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 transition shadow-sm flex-shrink-0"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Add New Party</span>
+              </button>
+            </div>
           ) : (
             <div>
               <select
                 required
                 value={selectedCustomerId}
-                onChange={(e) => setSelectedCustomerId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedCustomerId(e.target.value);
+                  if (e.target.value && error?.includes("select a party")) {
+                    setError(null);
+                  }
+                }}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
               >
                 <option value="">-- Select Party --</option>
@@ -635,7 +803,7 @@ export default function NewOrderPage() {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Add New Item</span>
+              <span>Add New Item</span>
             </button>
           </div>
         </div>
@@ -771,15 +939,20 @@ export default function NewOrderPage() {
               </div>
 
               <div className="text-xs text-amber-300 bg-amber-950/40 border border-amber-800/40 p-2.5 rounded-xl mb-4">
-                Advance Required ({advancePercent || 50}%):{" "}
+                Advance Required ({advancePercent === "" ? 50 : Number(advancePercent)}%):{" "}
                 <span className="font-mono font-bold text-white">
-                  {formatINR(Math.round(computedTotals.grandTotal * ((Number(advancePercent) || 50) / 100)))}
+                  {formatINR(
+                    Math.round(
+                      computedTotals.grandTotal *
+                        ((advancePercent === "" ? 50 : Number(advancePercent)) / 100)
+                    )
+                  )}
                 </span>
               </div>
 
               <button
                 type="submit"
-                disabled={saving || !selectedCustomerId}
+                disabled={saving}
                 className="w-full py-3.5 px-4 rounded-xl font-bold text-white bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-blue-600/30 transition flex items-center justify-center gap-2"
               >
                 {saving ? (
@@ -798,6 +971,148 @@ export default function NewOrderPage() {
           </div>
         </div>
       </form>
+
+      {/* Inline Quick-Add Party Modal */}
+      {showAddPartyModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Add New Party</h3>
+                <p className="text-xs text-slate-500">
+                  Party will be saved and auto-selected for this quotation.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddPartyModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateQuickParty} className="p-5 space-y-4">
+              {partyModalError && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                  {partyModalError}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Party / Company Name <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  placeholder="e.g. Sharma Construction Pvt Ltd"
+                  value={quickParty.name}
+                  onChange={(e) => setQuickParty((p) => ({ ...p, name: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Mobile Number (10 digits) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="9876543210"
+                    value={quickParty.phone}
+                    onChange={(e) => setQuickParty((p) => ({ ...p, phone: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Contact Person
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Rajesh Sharma"
+                    value={quickParty.contactPerson}
+                    onChange={(e) => setQuickParty((p) => ({ ...p, contactPerson: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">City</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Mohali"
+                    value={quickParty.city}
+                    onChange={(e) => setQuickParty((p) => ({ ...p, city: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">State</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Punjab"
+                    value={quickParty.state}
+                    onChange={(e) => setQuickParty((p) => ({ ...p, state: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">GSTIN (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. 04AAAAA0000A1Z5"
+                  value={quickParty.gstin}
+                  onChange={(e) =>
+                    setQuickParty((p) => ({ ...p, gstin: e.target.value.toUpperCase() }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm uppercase font-mono focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-between gap-3 border-t border-slate-100">
+                <Link
+                  href="/customers/new?returnTo=/orders/new"
+                  className="text-xs font-medium text-slate-500 hover:text-blue-600 hover:underline"
+                >
+                  Open full party form →
+                </Link>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddPartyModal(false)}
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={creatingParty}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-60 flex items-center gap-1.5"
+                  >
+                    {creatingParty ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      <span>Save & Select Party</span>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
