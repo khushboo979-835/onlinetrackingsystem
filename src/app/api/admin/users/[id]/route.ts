@@ -17,7 +17,7 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
     const user = await getSessionUser();
     if (!user) return unauthorizedResponse();
     // Non-admin staff get 404
-    if (user.role !== "admin") return notFoundResponse("Page ya resource nahi mila");
+    if (user.role !== "admin") return notFoundResponse("Page or resource not found");
 
     const { id } = await props.params;
 
@@ -30,12 +30,12 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
     await connectDB();
     const targetUser = await User.findById(id);
     if (!targetUser) {
-      return notFoundResponse("User nahi mila");
+      return notFoundResponse("User not found");
     }
 
     // Prevent deactivating own account
     if (id === user.id && parsed.data.isActive === false) {
-      return badRequestResponse("Aap apna account deactivate nahi kar sakte");
+      return badRequestResponse("You cannot deactivate your own account");
     }
 
     if (parsed.data.isActive === true && !targetUser.isActive && targetUser.role === "staff") {

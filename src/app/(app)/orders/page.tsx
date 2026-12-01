@@ -36,7 +36,7 @@ interface StaffOption {
 }
 
 const STAGES = [
-  { key: "ALL", label: "Sabhi Stages" },
+  { key: "ALL", label: "All Stages" },
   { key: "QUOTATION", label: "Quotation" },
   { key: "ADVANCE", label: "Advance Pending" },
   { key: "MANUFACTURING", label: "Manufacturing" },
@@ -118,7 +118,7 @@ export default function OrdersPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Orders &amp; Quotations</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Manufacturing pipeline: Quotations, advance, production aur delivery tracking.
+            Manufacturing pipeline: Quotations, advance payments, production, and delivery tracking.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -135,7 +135,7 @@ export default function OrdersPage() {
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-sm transition active:scale-[0.98]"
           >
             <PlusCircle className="w-4 h-4" />
-            <span>Naya Quotation Banayein</span>
+            <span>Create New Quotation</span>
           </Link>
         </div>
       </div>
@@ -163,7 +163,7 @@ export default function OrdersPage() {
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
-            placeholder="Quotation No (e.g. QT/2627/0001) ya Party naam se khojein..."
+            placeholder="Search by Quotation No (e.g. QT/2627/0001) or Party Name..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 bg-slate-50/50"
@@ -177,7 +177,7 @@ export default function OrdersPage() {
             className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
           >
             <option value="OPEN">Status: Open Orders</option>
-            <option value="ALL">Status: Sabhi Orders</option>
+            <option value="ALL">Status: All Orders</option>
             <option value="CANCELLED">Status: Cancelled</option>
             <option value="LOST">Status: Lost Deals</option>
           </select>
@@ -188,7 +188,7 @@ export default function OrdersPage() {
               onChange={(e) => setSelectedStaff(e.target.value)}
               className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
             >
-              <option value="">Sabhi Staff</option>
+              <option value="">All Staff</option>
               {staffList.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -204,21 +204,21 @@ export default function OrdersPage() {
         {loading ? (
           <div className="p-12 text-center text-slate-400">
             <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2 text-blue-600" />
-            <p className="text-sm">Orders load ho rahe hain...</p>
+            <p className="text-sm">Loading orders...</p>
           </div>
         ) : orders.length === 0 ? (
           <div className="p-12 text-center text-slate-500">
             <FileSpreadsheet className="w-12 h-12 mx-auto text-slate-300 mb-2" />
-            <p className="font-semibold text-slate-700">Koi Order Nahi Mila</p>
+            <p className="font-semibold text-slate-700">No Orders Found</p>
             <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-              Chune gaye filter ke anusaar koi order nahi mila. Naya quotation banane ke liye upar button dabayein.
+              No orders matched the selected filters. Click the button above to create a new quotation.
             </p>
             <Link
               href="/orders/new"
               className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold"
             >
               <PlusCircle className="w-3.5 h-3.5" />
-              <span>Naya Quotation Banayein</span>
+              <span>Create New Quotation</span>
             </Link>
           </div>
         ) : (
@@ -231,7 +231,7 @@ export default function OrdersPage() {
                   <th className="px-5 py-3.5">Grand Total</th>
                   <th className="px-5 py-3.5">Stage</th>
                   <th className="px-5 py-3.5">Stage Age</th>
-                  <th className="px-5 py-3.5">Agla Follow-up</th>
+                  <th className="px-5 py-3.5">Next Follow-up</th>
                   {isAdmin && <th className="px-5 py-3.5">Staff</th>}
                   <th className="px-5 py-3.5 text-right">Action</th>
                 </tr>
@@ -267,7 +267,7 @@ export default function OrdersPage() {
                           </div>
                         </div>
                       ) : (
-                        <span className="text-slate-400 italic">Party Hatayi Gayi</span>
+                        <span className="text-slate-400 italic">Party Removed</span>
                       )}
                     </td>
 
@@ -294,12 +294,12 @@ export default function OrdersPage() {
                       {o.ageDays > 7 ? (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-md border border-red-200">
                           <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
-                          <span>{o.ageDays} din (Late)</span>
+                          <span>{o.ageDays} days (Overdue)</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-xs text-slate-600">
                           <Clock className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{o.ageDays} din</span>
+                          <span>{o.ageDays} days</span>
                         </span>
                       )}
                     </td>

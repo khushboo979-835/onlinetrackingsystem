@@ -266,7 +266,7 @@ export default function GodownPage() {
       // Parse CSV lines: sku,name,size,hsn,unit,category,defaultRate,minStockLevel,openingStock,godownLocation
       const lines = csvText.trim().split("\n").filter(Boolean);
       if (lines.length === 0) {
-        throw new Error("CSV text khali hai");
+        throw new Error("CSV text is empty");
       }
 
       const rows = lines.map((line) => {
@@ -294,7 +294,7 @@ export default function GodownPage() {
       if (!res.ok || !json.ok) {
         throw new Error(json.error || "Import failed");
       }
-      alert(`Import safal raha! ${json.data.imported} items import hue, ${json.data.skipped} skip hue.`);
+      alert(`Import successful! ${json.data.imported} items imported, ${json.data.skipped} skipped.`);
       setShowImportModal(false);
       setCsvText("");
       fetchProducts();
@@ -349,7 +349,7 @@ export default function GodownPage() {
             <span>Godown &amp; Stock Master</span>
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Company-wide stock levels: On Hand, Reserved, live Available quantity aur stock movement ledger.
+            Company-wide stock levels: On Hand, Reserved, live Available quantity, and stock movement ledger.
           </p>
         </div>
 
@@ -409,7 +409,7 @@ export default function GodownPage() {
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-sm transition"
               >
                 <PlusCircle className="w-4 h-4" />
-                <span>+ Naya Product</span>
+                <span>+ New Product</span>
               </button>
             </>
           )}
@@ -427,13 +427,13 @@ export default function GodownPage() {
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <p className="text-xs text-slate-500 font-medium">Total On Hand Stock</p>
           <p className="text-2xl font-bold text-blue-700 mt-1">{stats.totalOnHand.toLocaleString("en-IN")}</p>
-          <span className="text-[11px] text-blue-500">Godown me maujood</span>
+          <span className="text-[11px] text-blue-500">Available in warehouse</span>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <p className="text-xs text-slate-500 font-medium">Total Reserved Stock</p>
           <p className="text-2xl font-bold text-purple-700 mt-1">{stats.totalReserved.toLocaleString("en-IN")}</p>
-          <span className="text-[11px] text-purple-500">Active orders ke liye</span>
+          <span className="text-[11px] text-purple-500">Allocated to active orders</span>
         </div>
 
         <div className={`p-4 rounded-xl border shadow-sm ${
@@ -444,7 +444,7 @@ export default function GodownPage() {
             {stats.lowStockCount}
           </p>
           <span className={`text-[11px] ${stats.lowStockCount > 0 ? "text-amber-600 font-medium" : "text-slate-400"}`}>
-            {stats.lowStockCount > 0 ? "Stock limit se kam hai" : "Sabhi items safe level par"}
+            {stats.lowStockCount > 0 ? "Below minimum stock limit" : "All items at safe levels"}
           </span>
         </div>
       </div>
@@ -458,7 +458,7 @@ export default function GodownPage() {
               selectedCategory === "ALL" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
             }`}
           >
-            Sabhi Items
+            All Items
           </button>
           <button
             onClick={() => setSelectedCategory("FINISHED")}
@@ -503,14 +503,14 @@ export default function GodownPage() {
         {loading ? (
           <div className="py-16 text-center text-slate-500 flex flex-col items-center justify-center gap-2">
             <Loader2 className="w-6 h-6 animate-spin text-orange-500" />
-            <span className="text-sm">Godown stock load ho raha hai...</span>
+            <span className="text-sm">Loading godown stock...</span>
           </div>
         ) : products.length === 0 ? (
           <div className="py-16 text-center text-slate-500">
             <Package className="w-12 h-12 text-slate-300 mx-auto mb-2" />
-            <p className="font-semibold text-slate-700">Koi product nahi mila</p>
+            <p className="font-semibold text-slate-700">No products found</p>
             <p className="text-xs text-slate-400 mt-1">
-              Filter badal kar dekhein ya admin se naye products add karne ko bolein.
+              Try changing your filters or ask an admin to add new products.
             </p>
           </div>
         ) : (
@@ -614,7 +614,7 @@ export default function GodownPage() {
                         <button
                           onClick={() => handleOpenMovements(p)}
                           className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-100 transition"
-                          title="Movement History dekhein"
+                          title="View Movement History"
                         >
                           <History className="w-4 h-4" />
                         </button>
@@ -632,7 +632,7 @@ export default function GodownPage() {
                               setShowAdjustModal(true);
                             }}
                             className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-slate-100 transition"
-                            title="Stock Adjust karein"
+                            title="Adjust Stock"
                           >
                             <SlidersHorizontal className="w-4 h-4" />
                           </button>
@@ -654,7 +654,7 @@ export default function GodownPage() {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <PlusCircle className="w-5 h-5 text-blue-600" />
-                <span>Naya Product Master Banayein</span>
+                <span>Create New Master Product</span>
               </h2>
               <button
                 onClick={() => setShowCreateModal(false)}
@@ -841,7 +841,7 @@ export default function GodownPage() {
 
             <form onSubmit={handleAdjustStock} className="mt-4 space-y-3.5 text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Product Select Karein *</label>
+                <label className="block font-semibold text-slate-700 mb-1">Select Product *</label>
                 <select
                   required
                   value={adjustForm.productId}
@@ -886,7 +886,7 @@ export default function GodownPage() {
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Reason (Karan zaroori hai) *
+                  Reason (Required) *
                 </label>
                 <input
                   type="text"
@@ -959,11 +959,11 @@ export default function GodownPage() {
               {loadingMovements ? (
                 <div className="py-12 text-center text-slate-500 flex flex-col items-center justify-center gap-2">
                   <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
-                  <span className="text-xs">Ledger movements load ho rahe hain...</span>
+                  <span className="text-xs">Loading ledger movements...</span>
                 </div>
               ) : movements.length === 0 ? (
                 <div className="py-12 text-center text-slate-400 text-xs">
-                  Koi stock movement record nahi mila.
+                  No stock movement records found.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -1060,11 +1060,11 @@ export default function GodownPage() {
               {loadingReservations ? (
                 <div className="py-12 text-center text-slate-500 flex flex-col items-center justify-center gap-2">
                   <Loader2 className="w-6 h-6 animate-spin text-purple-600" />
-                  <span className="text-xs">Reservation data load ho raha hai...</span>
+                  <span className="text-xs">Loading reservation details...</span>
                 </div>
               ) : reservations.length === 0 ? (
                 <div className="py-12 text-center text-slate-400 text-xs">
-                  Is item par koi active order reservation nahi hai.
+                  No active order reservations for this item.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -1131,7 +1131,7 @@ export default function GodownPage() {
             <form onSubmit={handleImportCSV} className="mt-4 space-y-3 text-xs">
               <div>
                 <p className="text-slate-500 mb-2 leading-relaxed">
-                  Har line me comma-separated values daalein format ke mutabiq:<br />
+                  Enter comma-separated values on each line in this exact format:<br />
                   <code className="text-blue-700 font-mono bg-blue-50 px-1 py-0.5 rounded">
                     SKU,Name,Size,HSN,Unit,Category,DefaultRate,MinStock,OpeningStock,Location
                   </code>

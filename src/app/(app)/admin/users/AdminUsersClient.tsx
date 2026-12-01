@@ -71,7 +71,7 @@ export default function AdminUsersClient() {
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "User banane me samasya aayi");
+        throw new Error(json.error?.message || "Failed to create user");
       }
 
       setShowAddModal(false);
@@ -89,7 +89,7 @@ export default function AdminUsersClient() {
 
   const handleToggleActive = async (user: UserItem) => {
     const actionText = user.isActive ? "deactivate" : "activate";
-    if (!confirm(`Kya aap sach me ${user.name} ko ${actionText} karna chahte hain?`)) {
+    if (!confirm(`Are you sure you want to ${actionText} ${user.name}?`)) {
       return;
     }
 
@@ -102,20 +102,20 @@ export default function AdminUsersClient() {
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        alert(json.error?.message || "Update karne me samasya aayi");
+        alert(json.error?.message || "Failed to update user");
         return;
       }
 
       await fetchUsers();
     } catch {
-      alert("Network samasya aayi. Dobara prayas karein.");
+      alert("Network error. Please try again.");
     }
   };
 
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resetModalUserId || resetPasswordText.length < 8) {
-      alert("Password kam se kam 8 akshar ka hona chahiye");
+      alert("Password must be at least 8 characters");
       return;
     }
 
@@ -129,14 +129,14 @@ export default function AdminUsersClient() {
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "Password reset nahi ho paya");
+        throw new Error(json.error?.message || "Failed to reset password");
       }
 
-      alert("Password safaltapoorvak reset ho gaya!");
+      alert("Password reset successfully!");
       setResetModalUserId(null);
       setResetPasswordText("");
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Password reset nahi ho paya");
+      alert(err instanceof Error ? err.message : "Failed to reset password");
     } finally {
       setResetting(false);
     }
@@ -149,7 +149,7 @@ export default function AdminUsersClient() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Staff & User Management</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Admin screen: Staff members create karein, activate/deactivate karein ya password reset karein.
+            Admin console: Create staff members, activate/deactivate accounts, or reset passwords.
           </p>
         </div>
         <button
@@ -157,7 +157,7 @@ export default function AdminUsersClient() {
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm shadow-sm transition active:scale-[0.98]"
         >
           <UserPlus className="w-4 h-4" />
-          <span>Naya Staff Jodein</span>
+          <span>Add New Staff</span>
         </button>
       </div>
 
@@ -173,20 +173,20 @@ export default function AdminUsersClient() {
         {loading ? (
           <div className="p-12 text-center text-slate-400">
             <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2 text-blue-600" />
-            <p className="text-sm">Staff list load ho rahi hai...</p>
+            <p className="text-sm">Loading staff list...</p>
           </div>
         ) : users.length === 0 ? (
           <div className="p-12 text-center text-slate-500">
             <ShieldAlert className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-            <p className="font-medium">Koi staff member nahi mila</p>
-            <p className="text-xs text-slate-400 mt-1">Naya staff jodne ke liye upar button dabayein.</p>
+            <p className="font-medium">No staff members found</p>
+            <p className="text-xs text-slate-400 mt-1">Click the button above to add a new staff member.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-slate-600">
               <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500 border-b border-slate-200">
                 <tr>
-                  <th className="px-6 py-3.5">Staff Naam</th>
+                  <th className="px-6 py-3.5">Staff Name</th>
                   <th className="px-6 py-3.5">Email</th>
                   <th className="px-6 py-3.5">Role</th>
                   <th className="px-6 py-3.5">Status</th>
@@ -258,9 +258,9 @@ export default function AdminUsersClient() {
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-            <h3 className="text-lg font-bold text-slate-900 mb-1">Naya Staff Member Jodein</h3>
+            <h3 className="text-lg font-bold text-slate-900 mb-1">Add New Staff Member</h3>
             <p className="text-xs text-slate-500 mb-4">
-              Staff member apna account login karke apne assigned customers manage karenge.
+              Staff members will log in to manage their own assigned customers and orders.
             </p>
 
             {formError && (
@@ -272,7 +272,7 @@ export default function AdminUsersClient() {
             <form onSubmit={handleCreateUser} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Poora Naam (Full Name)
+                  Full Name
                 </label>
                 <input
                   type="text"
@@ -339,7 +339,7 @@ export default function AdminUsersClient() {
                   className="px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition disabled:opacity-60 flex items-center gap-1.5"
                 >
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Save Karein</span>
+                  <span>Save</span>
                 </button>
               </div>
             </form>
@@ -351,9 +351,9 @@ export default function AdminUsersClient() {
       {resetModalUserId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200">
-            <h3 className="text-base font-bold text-slate-900 mb-1">Password Reset Karein</h3>
+            <h3 className="text-base font-bold text-slate-900 mb-1">Reset Password</h3>
             <p className="text-xs text-slate-500 mb-4">
-              Naya password daalein (kam se kam 8 akshar).
+              Enter a new password (minimum 8 characters).
             </p>
 
             <form onSubmit={handleResetPassword} className="space-y-4">
@@ -361,7 +361,7 @@ export default function AdminUsersClient() {
                 <input
                   type="password"
                   required
-                  placeholder="Naya password"
+                  placeholder="New password"
                   value={resetPasswordText}
                   onChange={(e) => setResetPasswordText(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"

@@ -41,7 +41,7 @@ export async function PUT(req: NextRequest) {
     // Verify current password
     const isMatch = await bcrypt.compare(currentPassword, adminUser.passwordHash);
     if (!isMatch) {
-      return badRequestResponse("Current password galat hai");
+      return badRequestResponse("Current password is incorrect");
     }
 
     if (newEmail) {
@@ -49,7 +49,7 @@ export async function PUT(req: NextRequest) {
       if (normalizedEmail !== adminUser.email) {
         const existing = await User.findOne({ email: normalizedEmail });
         if (existing) {
-          return badRequestResponse("Ye email pehle se kisi aur account me registered hai");
+          return badRequestResponse("This email is already registered to another account");
         }
         adminUser.email = normalizedEmail;
       }

@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
 
     if (session.user.role !== "admin") {
       return NextResponse.json(
-        { ok: false, error: "Sirf admin CSV import kar sakte hain" },
+        { ok: false, error: "Only admin can perform CSV imports" },
         { status: 403 }
       );
     }
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     const { rows } = (await req.json()) as { rows: ImportRow[] };
     if (!Array.isArray(rows) || rows.length === 0) {
       return NextResponse.json(
-        { ok: false, error: "Kam se kam ek product row honi chahiye" },
+        { ok: false, error: "At least one product row is required" },
         { status: 400 }
       );
     }
@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
       const name = (row.name || "").trim();
 
       if (!sku || !name) {
-        errors.push(`Row ${i + 1}: SKU aur Name zaroori hain`);
+        errors.push(`Row ${i + 1}: SKU and Name are required`);
         skippedCount++;
         continue;
       }

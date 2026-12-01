@@ -22,7 +22,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const body = await req.json();
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     // Optimistic Concurrency Check
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
             ok: false,
             error: {
               code: "CONFLICT",
-              message: "Order data kisi aur user ne update kar diya hai. Kripya page reload karein.",
+              message: "Order data was updated by another user. Please reload the page.",
             },
           },
           { status: 409 }
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
     // Handle Status Change (CANCELLED or LOST)
     if (status && (status === "CANCELLED" || status === "LOST")) {
       if (!cancelReason?.trim()) {
-        return badRequestResponse("Order cancel ya lost mark karne ke liye reason likhna zaroori hai.");
+        return badRequestResponse("A reason is required to mark an order as cancelled or lost.");
       }
 
       order.status = status;
@@ -91,7 +91,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
     // Re-open cancelled or lost order (Admin only)
     if (status === "OPEN" && order.status !== "OPEN") {
       if (user.role !== "admin") {
-        return badRequestResponse("Cancelled ya Lost order ko kewal Admin hi dobara re-open kar sakte hain.");
+        return badRequestResponse("Only Admin can reopen a Cancelled or Lost order.");
       }
 
       order.status = "OPEN";
@@ -115,7 +115,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
 
     // Stage Progression / Regression
     if (!targetStage) {
-      return badRequestResponse("Target stage batana zaroori hai");
+      return badRequestResponse("Target stage is required");
     }
 
     // Optional field updates if submitted along with stage change
@@ -154,7 +154,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
     );
 
     if (!validation.valid) {
-      return badRequestResponse(validation.message || "Stage transition allowed nahi hai.");
+      return badRequestResponse(validation.message || "Stage transition is not allowed.");
     }
 
     // Apply stage change
@@ -216,7 +216,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error updating stage:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Stage update nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to update stage" } },
       { status: 500 }
     );
   }

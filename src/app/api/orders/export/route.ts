@@ -118,7 +118,7 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     console.error("Error exporting orders CSV:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "CSV export fail ho gaya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "CSV export failed" } },
       { status: 500 }
     );
   }

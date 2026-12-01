@@ -100,7 +100,7 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     console.error("Error listing customers:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Parties fetch karne me samasya aayi" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to fetch parties" } },
       { status: 500 }
     );
   }
@@ -151,7 +151,7 @@ export async function POST(req: NextRequest) {
 
     if (existingPhone) {
       return badRequestResponse(
-        `Is phone number (${phone}) se party '${existingPhone.name}' pehle se maujood hai.`
+        `A party '${existingPhone.name}' is already registered with this phone number (${phone}).`
       );
     }
 
@@ -183,17 +183,17 @@ export async function POST(req: NextRequest) {
         name: newCustomer.name,
         phone: newCustomer.phone,
         warning: duplicateName
-          ? `Chetavni: '${name}' naam se pehle bhi ek party darj hai.`
+          ? `Warning: A party named '${name}' is already registered.`
           : undefined,
       },
     });
   } catch (error: unknown) {
     console.error("Error creating customer:", error);
     if (error && typeof error === "object" && "code" in error && (error as { code: number }).code === 11000) {
-      return badRequestResponse("Is staff ke paas ye phone number pehle se darj hai.");
+      return badRequestResponse("This phone number is already registered for this staff member.");
     }
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Party save nahi ho payi" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to save party" } },
       { status: 500 }
     );
   }

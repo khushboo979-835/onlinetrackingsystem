@@ -84,7 +84,7 @@ export default function DashboardPage() {
     return (
       <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center">
         <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
-        <p className="text-sm text-slate-500">Dashboard metrics load ho rahe hain...</p>
+        <p className="text-sm text-slate-500">Loading dashboard metrics...</p>
       </div>
     );
   }
@@ -104,7 +104,7 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Manufacturing Dashboard</h1>
           <p className="text-xs text-slate-500 mt-1">
-            Real-time pipeline: Follow-ups, order stages, collections aur pending balance.
+            Real-time pipeline: Follow-ups, order stages, collections, and pending balances.
           </p>
         </div>
 
@@ -116,7 +116,7 @@ export default function DashboardPage() {
               onChange={(e) => setSelectedStaff(e.target.value)}
               className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
             >
-              <option value="">Sabhi Staff (Company Wide)</option>
+              <option value="">All Staff (Company Wide)</option>
               {staffList.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -129,20 +129,20 @@ export default function DashboardPage() {
 
       {/* Main Metric Cards Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Aaj Ke Follow-ups */}
+        {/* Today's Follow-ups */}
         <Link
           href="/followups"
           className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition"
         >
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
-            <span>Aaj Ke Follow-ups</span>
+            <span>Today&apos;s Follow-ups</span>
             <CalendarCheck className="w-4 h-4 text-blue-600" />
           </div>
           <p className="text-2xl font-bold text-slate-900 font-mono">
             {data.todayFollowUpsCount}
           </p>
           <span className="text-[11px] text-blue-600 font-medium block mt-1">
-            Follow-ups list dekhein →
+            View follow-ups list →
           </span>
         </Link>
 
@@ -157,7 +157,7 @@ export default function DashboardPage() {
         >
           <div className="flex items-center justify-between text-xs font-semibold mb-2">
             <span className={data.lateFollowUpsCount > 0 ? "text-red-700" : "text-slate-500"}>
-              Late Follow-ups
+              Overdue Follow-ups
             </span>
             <AlertTriangle
               className={`w-4 h-4 ${
@@ -169,7 +169,7 @@ export default function DashboardPage() {
             {data.lateFollowUpsCount}
           </p>
           <span className={`text-[11px] font-medium block mt-1 ${data.lateFollowUpsCount > 0 ? "text-red-600" : "text-slate-400"}`}>
-            {data.lateFollowUpsCount > 0 ? "Action required!" : "Sab on track hai ✓"}
+            {data.lateFollowUpsCount > 0 ? "Action required!" : "All on track ✓"}
           </span>
         </Link>
 
@@ -183,7 +183,7 @@ export default function DashboardPage() {
             {formatINR(data.advancePendingAmount)}
           </p>
           <span className="text-[11px] text-slate-400 block mt-1">
-            {data.advancePendingCount} orders me advance baaki
+            {data.advancePendingCount} orders awaiting advance
           </span>
         </div>
 
@@ -197,7 +197,7 @@ export default function DashboardPage() {
             {formatINR(data.balancePendingAmount)}
           </p>
           <span className="text-[11px] text-slate-400 block mt-1">
-            Open orders ki baaki payment
+            Pending payments on open orders
           </span>
         </div>
       </div>
@@ -205,7 +205,7 @@ export default function DashboardPage() {
       {/* 5 Stage Tiles (Clickable to filter /orders?stage=...) */}
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
         <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-          Orders By Stage (Click karein list dekhne ke liye)
+          Orders By Stage (Click to view list)
         </h3>
 
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -238,12 +238,12 @@ export default function DashboardPage() {
         <div className="p-5 border-b border-slate-100 flex items-center justify-between">
           <h3 className="text-base font-bold text-slate-900">Recently Updated Orders (10)</h3>
           <Link href="/orders" className="text-xs font-semibold text-blue-600 hover:underline">
-            Sabhi Orders Dekhein →
+            View All Orders →
           </Link>
         </div>
 
         {data.recentOrders.length === 0 ? (
-          <p className="p-8 text-center text-xs text-slate-400">Koi order darj nahi hai.</p>
+          <p className="p-8 text-center text-xs text-slate-400">No orders recorded yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-slate-600">

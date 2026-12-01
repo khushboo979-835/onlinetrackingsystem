@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
 
     const isMatch = await bcrypt.compare(currentPassword, user.passwordHash);
     if (!isMatch) {
-      return badRequestResponse("Current password galat hai");
+      return badRequestResponse("Current password is incorrect");
     }
 
     const newHash = await bcrypt.hash(newPassword, 10);

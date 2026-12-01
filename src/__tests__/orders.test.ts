@@ -113,7 +113,7 @@ describe("Order Stage Restrictions for Editing Items", () => {
   const checkCanEditItems = (userRole: "admin" | "staff", stage: string) => {
     if (stage === "QUOTATION") return { allowed: true };
     if (userRole === "admin") return { allowed: true, requiresLog: true };
-    return { allowed: false, message: "Stage 'QUOTATION' ke baad items kewal Admin edit kar sakte hain." };
+    return { allowed: false, message: "After the 'QUOTATION' stage, only Admin can edit items." };
   };
 
   it("allows staff to edit items when order is in QUOTATION stage", () => {
@@ -124,7 +124,7 @@ describe("Order Stage Restrictions for Editing Items", () => {
   it("blocks staff from editing items when stage has moved to ADVANCE or later", () => {
     const checkAdvance = checkCanEditItems("staff", "ADVANCE");
     expect(checkAdvance.allowed).toBe(false);
-    expect(checkAdvance.message).toContain("Admin edit kar sakte hain");
+    expect(checkAdvance.message).toContain("only Admin can edit items");
 
     const checkMfg = checkCanEditItems("staff", "MANUFACTURING");
     expect(checkMfg.allowed).toBe(false);

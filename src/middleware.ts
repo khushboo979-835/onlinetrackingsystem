@@ -28,7 +28,7 @@ export function middleware(request: NextRequest) {
   if (!sessionToken) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(
-        { ok: false, error: { code: "UNAUTHORIZED", message: "Kripya login karein" } },
+        { ok: false, error: { code: "UNAUTHORIZED", message: "Please sign in" } },
         { status: 401 }
       );
     }

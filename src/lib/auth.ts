@@ -37,7 +37,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           const remainingMinutes = Math.ceil(
             (attemptDoc.lockedUntil.getTime() - now.getTime()) / (1000 * 60)
           );
-          throw new Error(`Account temporarily locked. Kripya ${remainingMinutes} minute baad dobara prayas karein.`);
+          throw new Error(`Account temporarily locked. Please try again in ${remainingMinutes} minutes.`);
         }
 
         const user = await User.findOne({

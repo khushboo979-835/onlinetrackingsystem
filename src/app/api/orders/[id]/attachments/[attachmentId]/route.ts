@@ -22,7 +22,7 @@ export async function DELETE(req: NextRequest, props: RouteParams) {
 
     const { id, attachmentId } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id) || !mongoose.Types.ObjectId.isValid(attachmentId)) {
-      return notFoundResponse("Record nahi mila");
+      return notFoundResponse("Record not found");
     }
 
     await connectDB();
@@ -33,7 +33,7 @@ export async function DELETE(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const attachment = await Attachment.findOne({
@@ -43,7 +43,7 @@ export async function DELETE(req: NextRequest, props: RouteParams) {
     });
 
     if (!attachment) {
-      return notFoundResponse("Attachment nahi mila");
+      return notFoundResponse("Attachment not found");
     }
 
     // Attempt to delete from Cloudinary
@@ -72,12 +72,12 @@ export async function DELETE(req: NextRequest, props: RouteParams) {
 
     return NextResponse.json({
       ok: true,
-      data: { message: "Attachment safaltapoorvak hata diya gaya" },
+      data: { message: "Attachment deleted successfully" },
     });
   } catch (error) {
     console.error("Error deleting attachment:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Attachment delete nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to delete attachment" } },
       { status: 500 }
     );
   }

@@ -15,21 +15,21 @@ export function normalizePhone(rawPhone: string): string {
 }
 
 export const customerSchema = z.object({
-  name: z.string().min(2, "Party ka naam kam se kam 2 akshar ka hona chahiye").trim(),
+  name: z.string().min(2, "Party name must be at least 2 characters").trim(),
   contactPerson: z.string().trim().optional(),
   phone: z
     .string()
-    .min(10, "Phone number kam se kam 10 digits ka hona chahiye")
+    .min(10, "Phone number must be at least 10 digits")
     .transform((val) => normalizePhone(val))
     .refine((val) => val.length === 10, {
-      message: "Kripya 10-digit ka valid mobile number dalein",
+      message: "Please enter a valid 10-digit mobile number",
     }),
   whatsapp: z
     .string()
     .trim()
     .optional()
     .transform((val) => (val ? normalizePhone(val) : undefined)),
-  email: z.string().email("Valid email dalein").optional().or(z.literal("")),
+  email: z.string().email("Please enter a valid email address").optional().or(z.literal("")),
   address: z.string().trim().optional(),
   city: z.string().trim().optional(),
   state: z.string().trim().optional(),
@@ -38,7 +38,7 @@ export const customerSchema = z.object({
     .trim()
     .optional()
     .refine((val) => !val || /^[1-9][0-9]{5}$/.test(val), {
-      message: "Pincode 6-digit ka hona chahiye",
+      message: "Pincode must be 6 digits",
     }),
   gstin: z
     .string()
@@ -46,7 +46,7 @@ export const customerSchema = z.object({
     .toUpperCase()
     .optional()
     .refine((val) => !val || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(val), {
-      message: "Valid GSTIN format dalein (e.g. 04AAAAA0000A1Z5)",
+      message: "Please enter a valid GSTIN format (e.g. 04AAAAA0000A1Z5)",
     }),
   notes: z.string().trim().optional(),
   ownerId: z.string().optional(), // Allowed for admin only

@@ -90,7 +90,7 @@ export default function CustomersPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Parties (Customers)</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Apne customers ka data dekhein, naya party jodein aur follow-up rakhein.
+            View your customers, add new parties, and manage follow-ups.
           </p>
         </div>
         <Link
@@ -98,7 +98,7 @@ export default function CustomersPage() {
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm shadow-sm transition active:scale-[0.98]"
         >
           <UserPlus className="w-4 h-4" />
-          <span>Nayi Party Jodein</span>
+          <span>Add New Party</span>
         </Link>
       </div>
 
@@ -108,7 +108,7 @@ export default function CustomersPage() {
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
-            placeholder="Party naam, mobile no, contact person ya city se khojein..."
+            placeholder="Search by party name, mobile no, contact person, or city..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 bg-slate-50/50"
@@ -122,7 +122,7 @@ export default function CustomersPage() {
               onChange={(e) => setSelectedStaff(e.target.value)}
               className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
             >
-              <option value="">Sabhi Staff Members</option>
+              <option value="">All Staff Members</option>
               {staffList.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -137,23 +137,23 @@ export default function CustomersPage() {
       {loading ? (
         <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center">
           <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
-          <p className="text-sm text-slate-500">Parties load ho rahi hain...</p>
+          <p className="text-sm text-slate-500">Loading parties...</p>
         </div>
       ) : customers.length === 0 ? (
         <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center">
           <Users className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <h3 className="text-base font-semibold text-slate-700">Koi Party Nahi Mili</h3>
+          <h3 className="text-base font-semibold text-slate-700">No Parties Found</h3>
           <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
             {search
-              ? "Aapke search ke anusaar koi record nahi mila."
-              : "Abhi tak koi party add nahi hui hai. Pehli party add karein!"}
+              ? "No records matched your search criteria."
+              : "No parties have been added yet. Add your first party!"}
           </p>
           <Link
             href="/customers/new"
             className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold"
           >
             <UserPlus className="w-3.5 h-3.5" />
-            <span>Nayi Party Banayein</span>
+            <span>Create New Party</span>
           </Link>
         </div>
       ) : (
@@ -174,7 +174,7 @@ export default function CustomersPage() {
                     </Link>
                     {c.contactPerson && (
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Sampark: <span className="font-medium text-slate-700">{c.contactPerson}</span>
+                        Contact: <span className="font-medium text-slate-700">{c.contactPerson}</span>
                       </p>
                     )}
                   </div>

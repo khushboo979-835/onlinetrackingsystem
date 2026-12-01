@@ -39,7 +39,7 @@ export function validateStageTransition(
   }
 
   if (currentIndex === targetIndex) {
-    return { valid: false, message: `Order pehle se hi ${currentStage} stage par hai.` };
+    return { valid: false, message: `Order is already in the ${currentStage} stage.` };
   }
 
   // Backward movement check
@@ -47,12 +47,12 @@ export function validateStageTransition(
     if (userRole !== "admin") {
       return {
         valid: false,
-        message: "Keval Admin hi order ko pichhli stage par le ja sakte hain.",
+        message: "Only Admin can move an order back to a previous stage.",
       };
     }
     return {
       valid: true,
-      warning: `Admin override: Order ko ${currentStage} se peechhe ${targetStage} par bheja ja raha hai.`,
+      warning: `Admin override: Moving order back from ${currentStage} to ${targetStage}.`,
       suggestedFollowUpDays: 1,
     };
   }
@@ -67,7 +67,7 @@ export function validateStageTransition(
       if (!hasAdvancePayment) {
         return {
           valid: false,
-          message: "ADVANCE stage par jaane ke liye kam se kam ek Advance Payment darj hona zaroori hai.",
+          message: "At least one Advance Payment must be recorded before moving to ADVANCE stage.",
         };
       }
       return { valid: true, suggestedFollowUpDays: 2 };
@@ -84,9 +84,9 @@ export function validateStageTransition(
 
       let warning: string | undefined;
       if (totalAdvance < requiredAmount) {
-        warning = `Advance payment (₹${totalAdvance}) tay shuda ${requiredPercent}% (₹${Math.round(
+        warning = `Advance payment (₹${totalAdvance}) is less than the required ${requiredPercent}% (₹${Math.round(
           requiredAmount
-        )}) se kam hai.`;
+        )}).`;
       }
 
       return { valid: true, warning, suggestedFollowUpDays: 3 };
@@ -97,7 +97,7 @@ export function validateStageTransition(
       if ((order.manufacturing?.progressPercent || 0) < 100) {
         return {
           valid: false,
-          message: "SHIPPING stage par jaane ke liye Manufacturing progress 100% honi chahiye.",
+          message: "Manufacturing progress must be 100% before moving to SHIPPING stage.",
         };
       }
 
@@ -106,7 +106,7 @@ export function validateStageTransition(
       if (!shipping?.transporter?.trim() || !shipping?.lrNumber?.trim() || !shipping?.dispatchDate) {
         return {
           valid: false,
-          message: "SHIPPING ke liye Transporter ka naam, LR Number aur Dispatch Date bharna zaroori hai.",
+          message: "Transporter Name, LR Number, and Dispatch Date are required for SHIPPING.",
         };
       }
 
@@ -118,7 +118,7 @@ export function validateStageTransition(
       if (!order.delivery?.deliveredDate) {
         return {
           valid: false,
-          message: "DELIVERED mark karne ke liye Delivery Date darj hona zaroori hai.",
+          message: "Delivery Date is required to mark the order as DELIVERED.",
         };
       }
       return { valid: true, suggestedFollowUpDays: 7 }; // Follow-up for balance/feedback

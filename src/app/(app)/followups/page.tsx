@@ -117,7 +117,7 @@ export default function FollowupsPage() {
       if (json.ok) {
         await fetchFollowUps();
       } else {
-        alert(json.error?.message || "Snooze fail ho gaya");
+        alert(json.error?.message || "Failed to snooze follow-up");
       }
     } catch {
       alert("Network error");
@@ -128,7 +128,7 @@ export default function FollowupsPage() {
     e.preventDefault();
     if (!doneModalOrder) return;
     if (!note.trim()) {
-      alert("Note likhna zaroori hai");
+      alert("Note is required");
       return;
     }
 
@@ -147,7 +147,7 @@ export default function FollowupsPage() {
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "Follow-up record nahi ho paya");
+        throw new Error(json.error?.message || "Failed to record follow-up");
       }
 
       setDoneModalOrder(null);
@@ -171,7 +171,7 @@ export default function FollowupsPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Daily Follow-ups Pipeline</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Apne parties se rozana sampark karein aur pipeline active rakhein.
+            Contact your parties daily and keep your sales pipeline active.
           </p>
         </div>
 
@@ -182,7 +182,7 @@ export default function FollowupsPage() {
               onChange={(e) => setSelectedStaff(e.target.value)}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-white"
             >
-              <option value="">Sabhi Staff Follow-ups</option>
+              <option value="">All Staff Follow-ups</option>
               {staffList.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -193,7 +193,7 @@ export default function FollowupsPage() {
         )}
       </div>
 
-      {/* Tabs: Late / Aaj / Agle 7 din */}
+      {/* Tabs: Overdue / Today / Next 7 Days */}
       <div className="flex items-center gap-2 border-b border-slate-200 pb-1">
         <button
           onClick={() => setActiveTab("late")}
@@ -204,7 +204,7 @@ export default function FollowupsPage() {
           }`}
         >
           <AlertTriangle className="w-4 h-4 text-red-500" />
-          <span>Late (Vilambit)</span>
+          <span>Overdue</span>
           <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700">
             {items.counts.late}
           </span>
@@ -219,7 +219,7 @@ export default function FollowupsPage() {
           }`}
         >
           <CalendarCheck className="w-4 h-4 text-blue-600" />
-          <span>Aaj (Today)</span>
+          <span>Today</span>
           <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-700">
             {items.counts.today}
           </span>
@@ -234,7 +234,7 @@ export default function FollowupsPage() {
           }`}
         >
           <Clock className="w-4 h-4" />
-          <span>Agle 7 Din</span>
+          <span>Next 7 Days</span>
           <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
             {items.counts.upcoming7}
           </span>
@@ -245,20 +245,20 @@ export default function FollowupsPage() {
       {loading ? (
         <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center">
           <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
-          <p className="text-sm text-slate-500">Follow-ups load ho rahe hain...</p>
+          <p className="text-sm text-slate-500">Loading follow-ups...</p>
         </div>
       ) : currentList.length === 0 ? (
         <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center space-y-2">
           <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
           <h3 className="text-base font-bold text-slate-800">
             {activeTab === "late"
-              ? "Koi Late Follow-up Nahi Hai! Bahut Badhiya 🎉"
+              ? "No Overdue Follow-ups! Great Job 🎉"
               : activeTab === "today"
-              ? "Aaj ka koi pending follow-up nahi hai"
-              : "Agle 7 din me koi follow-up schedule nahi hai"}
+              ? "No pending follow-ups for today"
+              : "No follow-ups scheduled for the next 7 days"}
           </h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto">
-            Naye quotations banayein ya puraani parties ke orders me next follow-up date set karein.
+            Create new quotations or set next follow-up dates on existing orders.
           </p>
         </div>
       ) : (
@@ -309,11 +309,11 @@ export default function FollowupsPage() {
 
                 {item.lastNote ? (
                   <p className="text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100">
-                    <span className="font-semibold text-slate-700">Pichhla Note ({item.lastMode}): </span>
+                    <span className="font-semibold text-slate-700">Last Note ({item.lastMode}): </span>
                     {item.lastNote}
                   </p>
                 ) : (
-                  <p className="text-xs text-slate-400 italic">Pehle koi follow-up note nahi hai.</p>
+                  <p className="text-xs text-slate-400 italic">No previous follow-up notes.</p>
                 )}
 
                 <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -342,9 +342,9 @@ export default function FollowupsPage() {
                     </a>
 
                     <a
-                      href={`https://wa.me/91${item.customer.whatsapp || item.customer.phone}?text=Namaste%20${encodeURIComponent(
+                      href={`https://wa.me/91${item.customer.whatsapp || item.customer.phone}?text=Hello%20${encodeURIComponent(
                         item.customer.name
-                      )},%20aapke%20quotation%20${item.quotationNo}%20ke%20baare%20me%20update.`}
+                      )},%20here%20is%20an%20update%20regarding%20your%20quotation%20${item.quotationNo}.`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition"
@@ -375,21 +375,21 @@ export default function FollowupsPage() {
                   <button
                     onClick={() => handleSnooze(item.id, "1")}
                     className="px-2.5 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-200 border-r border-slate-200 transition"
-                    title="1 din badhaayein"
+                    title="Snooze by 1 day"
                   >
                     +1d
                   </button>
                   <button
                     onClick={() => handleSnooze(item.id, "3")}
                     className="px-2.5 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-200 border-r border-slate-200 transition"
-                    title="3 din badhaayein"
+                    title="Snooze by 3 days"
                   >
                     +3d
                   </button>
                   <button
                     onClick={() => handleSnooze(item.id, "7")}
                     className="px-2.5 py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-200 transition"
-                    title="7 din badhaayein"
+                    title="Snooze by 7 days"
                   >
                     +7d
                   </button>
@@ -404,14 +404,14 @@ export default function FollowupsPage() {
       {doneModalOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
-            <h3 className="text-base font-bold text-slate-900 mb-1">Follow-up Complete Karein</h3>
+            <h3 className="text-base font-bold text-slate-900 mb-1">Complete Follow-up</h3>
             <p className="text-xs text-slate-500 mb-4">
-              Party se kya baat hui uska note likhein aur agli tareekh chunein.
+              Record a summary of your conversation and choose the next follow-up date.
             </p>
 
             <form onSubmit={handleRecordDone} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Sampark Mode</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Contact Mode</label>
                 <div className="grid grid-cols-4 gap-2">
                   {(["CALL", "WHATSAPP", "VISIT", "EMAIL"] as FollowUpMode[]).map((m) => (
                     <button
@@ -432,12 +432,12 @@ export default function FollowupsPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Baat Ka Vivaran (Note) <span className="text-red-500">*</span>
+                  Conversation Summary (Note) <span className="text-red-500">*</span>
                 </label>
                 <textarea
                   required
                   rows={3}
-                  placeholder="e.g. Party se advance payment ke liye baat hui, kal transfer karne ko kaha..."
+                  placeholder="e.g. Discussed advance payment, party promised to transfer tomorrow..."
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-blue-600"
@@ -446,7 +446,7 @@ export default function FollowupsPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Outcome / Parinam (Optional)
+                  Outcome (Optional)
                 </label>
                 <input
                   type="text"
@@ -459,7 +459,7 @@ export default function FollowupsPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Agla Follow-up Kab Karna Hai? (Next Date) <span className="text-red-500">*</span>
+                  Next Follow-up Date <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="date"
@@ -485,7 +485,7 @@ export default function FollowupsPage() {
                   className="px-5 py-2 rounded-lg text-sm font-bold bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60 flex items-center gap-1.5"
                 >
                   {savingDone && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Save Karein</span>
+                  <span>Save</span>
                 </button>
               </div>
             </form>

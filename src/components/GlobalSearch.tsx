@@ -195,16 +195,16 @@ export default function GlobalSearch() {
             <div className="overflow-y-auto p-3 space-y-4 flex-1">
               {query.trim().length >= 2 && !loading && totalResults === 0 && (
                 <div className="p-8 text-center text-slate-500 space-y-1">
-                  <p className="font-semibold text-slate-700">Koi matching result nahi mila</p>
+                  <p className="font-semibold text-slate-700">No matching results found</p>
                   <p className="text-xs">
-                    &apos;{query}&apos; se koi party, mobile number ya order match nahi hua.
+                    No party, mobile number, or order matched &apos;{query}&apos;.
                   </p>
                 </div>
               )}
 
               {query.trim().length < 2 && (
                 <div className="p-6 text-center text-slate-400 text-xs">
-                  Kam se kam 2 akshar dalein (jaise party naam, phone ke aakhri 4-5 digits, ya quotation number).
+                  Type at least 2 characters (such as party name, last 4–5 digits of phone, or quotation number).
                 </div>
               )}
 

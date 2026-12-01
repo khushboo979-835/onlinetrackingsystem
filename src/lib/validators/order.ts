@@ -2,19 +2,19 @@ import { z } from "zod";
 
 export const orderItemSchema = z.object({
   productId: z.string().optional(),
-  description: z.string().min(1, "Item description zaroori hai").trim(),
+  description: z.string().min(1, "Item description is required").trim(),
   size: z.string().trim().optional(),
   hsn: z.string().trim().default("7308"),
-  qty: z.coerce.number().positive("Quantity 0 se badi honi chahiye"),
+  qty: z.coerce.number().positive("Quantity must be greater than 0"),
   unit: z.string().trim().default("NOS"),
-  rate: z.coerce.number().min(0, "Rate 0 ya usse bada hona chahiye"),
+  rate: z.coerce.number().min(0, "Rate must be 0 or greater"),
 });
 
 export const createOrderSchema = z.object({
-  customerId: z.string().min(1, "Customer select karna zaroori hai"),
+  customerId: z.string().min(1, "Please select a customer"),
   quotationDate: z.string().optional(),
   validTill: z.string().optional(),
-  items: z.array(orderItemSchema).min(1, "Kam se kam ek item add karein"),
+  items: z.array(orderItemSchema).min(1, "Please add at least one item"),
   discountPercent: z.coerce.number().min(0).max(100).default(0),
   gstPercent: z.coerce.number().min(0).max(28).default(18),
   freight: z.coerce.number().min(0).default(0),

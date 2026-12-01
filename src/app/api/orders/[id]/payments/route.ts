@@ -22,7 +22,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     await connectDB();
@@ -33,7 +33,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const payments = await Payment.find({ orderId: order._id })
@@ -64,7 +64,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error fetching payments:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Payments fetch nahi ho paye" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to load payments" } },
       { status: 500 }
     );
   }
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const body = await req.json();
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const { type, amount, mode, referenceNo, receivedDate, note } = parsed.data;
@@ -165,7 +165,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error creating payment:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Payment save nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to save payment" } },
       { status: 500 }
     );
   }

@@ -34,19 +34,19 @@ export async function requireAdmin(): Promise<ScopeUser> {
 
 export function unauthorizedResponse() {
   return NextResponse.json(
-    { ok: false, error: { code: "UNAUTHORIZED", message: "Kripya login karein" } },
+    { ok: false, error: { code: "UNAUTHORIZED", message: "Please sign in" } },
     { status: 401 }
   );
 }
 
 export function forbiddenResponse() {
   return NextResponse.json(
-    { ok: false, error: { code: "FORBIDDEN", message: "Aapke paas iska adhikaar nahi hai" } },
+    { ok: false, error: { code: "FORBIDDEN", message: "You do not have permission for this action" } },
     { status: 403 }
   );
 }
 
-export function notFoundResponse(message = "Record nahi mila") {
+export function notFoundResponse(message = "Record not found") {
   return NextResponse.json(
     { ok: false, error: { code: "NOT_FOUND", message } },
     { status: 404 }

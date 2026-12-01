@@ -17,14 +17,14 @@ interface RouteParams {
 }
 
 const shipmentItemInputSchema = z.object({
-  orderItemId: z.string().min(1, "Order item ID zaroori hai"),
-  qty: z.coerce.number().positive("Quantity 0 se badi honi chahiye"),
+  orderItemId: z.string().min(1, "Order item ID is required"),
+  qty: z.coerce.number().positive("Quantity must be greater than 0"),
 });
 
 const createShipmentSchema = z.object({
-  items: z.array(shipmentItemInputSchema).min(1, "Kam se kam ek item dispatch karein"),
-  transporter: z.string().min(2, "Transporter ka naam zaroori hai").trim(),
-  lrNumber: z.string().min(1, "LR / Bilty number zaroori hai").trim(),
+  items: z.array(shipmentItemInputSchema).min(1, "Please select at least one item to dispatch"),
+  transporter: z.string().min(2, "Transporter name is required").trim(),
+  lrNumber: z.string().min(1, "LR / Bilty number is required").trim(),
   vehicleNo: z.string().trim().optional(),
   driverName: z.string().trim().optional(),
   driverPhone: z.string().trim().optional(),
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     await connectDB();
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila ya aapke daayre me nahi hai");
+      return notFoundResponse("Order not found or outside your access scope");
     }
 
     const shipments = await Shipment.find({
@@ -108,7 +108,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const body = await req.json();
@@ -125,11 +125,11 @@ export async function POST(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila ya aapke daayre me nahi hai");
+      return notFoundResponse("Order not found or outside your access scope");
     }
 
     if (order.status !== "OPEN") {
-      return badRequestResponse(`Cancelled ya Lost order par dispatch nahi ho sakta (${order.status})`);
+      return badRequestResponse(`Cannot dispatch a Cancelled or Lost order (${order.status})`);
     }
 
     // Generate atomic sequential Delivery Challan number: CH/<FY>/0001
@@ -150,7 +150,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
       );
 
       if (!orderItem) {
-        return badRequestResponse(`Order item ID ${inputItem.orderItemId} nahi mila`);
+        return badRequestResponse(`Order item ID ${inputItem.orderItemId} not found`);
       }
 
       const currentDispatched = orderItem.dispatchedQty || 0;
@@ -158,7 +158,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
 
       if (inputItem.qty > remainingToDispatch + 0.001) {
         return badRequestResponse(
-          `Item '${orderItem.description}' par sirf ${remainingToDispatch} ${orderItem.unit} baaki hai, par aap ${inputItem.qty} dispatch kar rahe hain.`
+          `Only ${remainingToDispatch} ${orderItem.unit} remaining for '${orderItem.description}', but you are dispatching ${inputItem.qty}.`
         );
       }
 

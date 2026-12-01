@@ -85,11 +85,11 @@ export default function PhotoUploader({
     // Validate size and types upfront
     for (const rawFile of files) {
       if (rawFile.size > 10 * 1024 * 1024) {
-        setError(`File '${rawFile.name}' 10MB se badi hai`);
+        setError(`File '${rawFile.name}' exceeds 10MB limit`);
         return;
       }
       if (!rawFile.type.startsWith("image/") && rawFile.type !== "application/pdf") {
-        setError(`File '${rawFile.name}' invalid format hai. Keval images aur PDF documents hi upload kiye ja sakte hain.`);
+        setError(`File '${rawFile.name}' has an invalid format. Only images and PDF documents can be uploaded.`);
         return;
       }
     }
@@ -122,7 +122,7 @@ export default function PhotoUploader({
 
         const signJson = await signRes.json();
         if (!signRes.ok || !signJson.ok) {
-          throw new Error(signJson.error?.message || "Upload authorization fail ho gayi");
+          throw new Error(signJson.error?.message || "Upload authorization failed");
         }
 
         const { signature, timestamp, apiKey, cloudName, folder } = signJson.data;
@@ -166,7 +166,7 @@ export default function PhotoUploader({
 
         const saveJson = await saveRes.json();
         if (!saveRes.ok || !saveJson.ok) {
-          throw new Error(saveJson.error?.message || "Attachment metadata save nahi ho paya");
+          throw new Error(saveJson.error?.message || "Failed to save attachment metadata");
         }
       }
 
@@ -176,7 +176,7 @@ export default function PhotoUploader({
       await fetchAttachments();
       if (onUploadSuccess) onUploadSuccess();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Upload fail ho gaya");
+      setError(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploading(false);
       setUploadProgress(0);
@@ -186,7 +186,7 @@ export default function PhotoUploader({
   };
 
   const handleDelete = async (attId: string) => {
-    if (!confirm("Kya aap sach me is photo/file ko delete karna chahte hain?")) return;
+    if (!confirm("Are you sure you want to delete this photo/file?")) return;
 
     try {
       const res = await fetch(`/api/orders/${orderId}/attachments/${attId}`, {
@@ -196,7 +196,7 @@ export default function PhotoUploader({
       if (json.ok) {
         await fetchAttachments();
       } else {
-        alert(json.error?.message || "Delete fail ho gaya");
+        alert(json.error?.message || "Failed to delete file");
       }
     } catch {
       alert("Delete network error");
@@ -217,7 +217,7 @@ export default function PhotoUploader({
               Photos &amp; Documents {showAllStages ? "(All Stages)" : `(${stage})`}
             </h4>
             <p className="text-xs text-slate-500">
-              Camera photo, bilty receipt ya document upload karein (Multi-select, Max 10MB per file).
+              Upload camera photos, bilty receipts, or documents (Multi-select, Max 10MB per file).
             </p>
           </div>
 
@@ -274,7 +274,7 @@ export default function PhotoUploader({
               className="w-4 h-4 rounded text-blue-600 focus:ring-blue-500"
             />
             <span className="text-xs font-medium text-slate-700">
-              Customer ko dikhana hai (Public Link Par)
+              Visible to Customer (on Public Tracking Link)
             </span>
           </label>
         </div>
@@ -314,7 +314,7 @@ export default function PhotoUploader({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition disabled:opacity-50"
           >
             <Camera className="w-4 h-4" />
-            <span>Camera Se Photo Kheenche</span>
+            <span>Take Photo with Camera</span>
           </button>
 
           <button
@@ -334,7 +334,7 @@ export default function PhotoUploader({
             <div className="flex justify-between text-xs text-blue-700 font-semibold">
               <span className="flex items-center gap-1.5">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                Direct Cloudinary upload ho raha hai...
+                Uploading directly to Cloudinary...
               </span>
               <span>{uploadProgress}%</span>
             </div>
@@ -370,9 +370,9 @@ export default function PhotoUploader({
 
       {/* Grid of Uploaded Photos */}
       {loading ? (
-        <div className="p-4 text-center text-xs text-slate-400">Files load ho rahi hain...</div>
+        <div className="p-4 text-center text-xs text-slate-400">Loading files...</div>
       ) : filteredAttachments.length === 0 ? (
-        <p className="text-xs text-slate-400 italic">Abhi tak koi photo ya document upload nahi hua hai.</p>
+        <p className="text-xs text-slate-400 italic">No photos or documents have been uploaded yet.</p>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
           {filteredAttachments.map((att) => {

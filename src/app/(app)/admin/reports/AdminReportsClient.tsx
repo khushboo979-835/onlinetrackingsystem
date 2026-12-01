@@ -51,7 +51,7 @@ export default function AdminReportsClient() {
     return (
       <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center">
         <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
-        <p className="text-sm text-slate-500">Staff reports generate ho rahi hain...</p>
+        <p className="text-sm text-slate-500">Generating staff reports...</p>
       </div>
     );
   }
@@ -71,7 +71,7 @@ export default function AdminReportsClient() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Staff Performance Reports</h1>
           <p className="text-sm text-slate-500 mt-1">
-            Staff-wise summary: Orders, total pipeline value, collection, pending hisab aur follow-ups.
+            Staff-wise summary: Orders, total pipeline value, collections, pending balances, and follow-ups.
           </p>
         </div>
       </div>

@@ -65,7 +65,7 @@ export default function StageBar({
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "Stage change nahi ho paya");
+        throw new Error(json.error?.message || "Failed to update stage");
       }
 
       onStageUpdated();
@@ -77,7 +77,7 @@ export default function StageBar({
   };
 
   const handleAdminMoveBackward = async (targetStage: OrderStage) => {
-    if (!confirm(`Admin Override: Kya aap sach me order ko pichhli stage '${targetStage}' par bhejna chahte hain?`)) {
+    if (!confirm(`Admin Override: Are you sure you want to move this order back to '${targetStage}'?`)) {
       return;
     }
 
@@ -93,7 +93,7 @@ export default function StageBar({
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "Stage reverse nahi ho payi");
+        throw new Error(json.error?.message || "Failed to reverse stage");
       }
 
       onStageUpdated();
@@ -107,7 +107,7 @@ export default function StageBar({
   const handleCancelOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cancelReason.trim()) {
-      alert("Kripya reason likhein");
+      alert("Please enter a reason");
       return;
     }
 
@@ -124,7 +124,7 @@ export default function StageBar({
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "Order cancel nahi ho paya");
+        throw new Error(json.error?.message || "Failed to cancel order");
       }
 
       setShowCancelModal(false);
@@ -137,7 +137,7 @@ export default function StageBar({
   };
 
   const handleReopen = async () => {
-    if (!confirm("Kya aap is order ko dobara OPEN karna chahte hain?")) return;
+    if (!confirm("Are you sure you want to reopen this order?")) return;
     setLoading(true);
     try {
       const res = await fetch(`/api/orders/${orderId}/stage`, {
@@ -159,7 +159,7 @@ export default function StageBar({
           <XCircle className="w-6 h-6 text-red-600 flex-shrink-0" />
           <div>
             <span className="font-bold text-sm uppercase">Order Status: {status}</span>
-            <p className="text-xs text-red-600 mt-0.5">Ye order band kar diya gaya hai.</p>
+            <p className="text-xs text-red-600 mt-0.5">This order has been closed.</p>
           </div>
         </div>
         <button
@@ -167,22 +167,22 @@ export default function StageBar({
           disabled={loading}
           className="px-4 py-2 bg-white hover:bg-slate-50 border border-red-300 rounded-xl text-xs font-semibold text-red-700 shadow-sm transition"
         >
-          Dobara Open Karein
+          Reopen Order
         </button>
       </div>
     );
   }
 
   // Next Stage Button Text
-  let nextActionText = "Agli Stage Par Bhejein";
+  let nextActionText = "Move to Next Stage";
   if (currentStage === "QUOTATION") {
-    nextActionText = "Advance Mil Gaya -> Record Karein";
+    nextActionText = "Advance Received -> Record Payment";
   } else if (currentStage === "ADVANCE") {
-    nextActionText = "Advance Confirm -> Manufacturing Shuru Karein";
+    nextActionText = "Advance Confirmed -> Start Manufacturing";
   } else if (currentStage === "MANUFACTURING") {
-    nextActionText = "Manufacturing 100% -> Shipping Me Bhejein";
+    nextActionText = "Manufacturing 100% -> Move to Shipping";
   } else if (currentStage === "SHIPPING") {
-    nextActionText = "Mal Delivered Mark Karein";
+    nextActionText = "Mark as Delivered";
   } else if (currentStage === "DELIVERED") {
     nextActionText = "Order Completed ✓";
   }
@@ -269,7 +269,7 @@ export default function StageBar({
               <option value="">Admin: Reverse Stage...</option>
               {STAGES.slice(0, currentIndex).map((s) => (
                 <option key={s.key} value={s.key}>
-                  Peechhe le jayein: {s.label}
+                  Move back to: {s.label}
                 </option>
               ))}
             </select>
@@ -307,14 +307,14 @@ export default function StageBar({
       {showCancelModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200">
-            <h3 className="text-base font-bold text-slate-900 mb-1">Order Ko Cancel / Lost Karein</h3>
+            <h3 className="text-base font-bold text-slate-900 mb-1">Mark Order as Cancelled / Lost</h3>
             <p className="text-xs text-slate-500 mb-4">
-              Reason batana zaroori hai. Order data safe rahega aur audit log me darj hoga.
+              A reason is required. Order data will remain preserved and recorded in the audit log.
             </p>
 
             <form onSubmit={handleCancelOrder} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Status Chunein</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Select Status</label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -325,7 +325,7 @@ export default function StageBar({
                         : "bg-white border-slate-200 text-slate-600"
                     }`}
                   >
-                    Cancelled (Radd)
+                    Cancelled
                   </button>
                   <button
                     type="button"
@@ -343,12 +343,12 @@ export default function StageBar({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Karan (Reason) <span className="text-red-500">*</span>
+                  Reason <span className="text-red-500">*</span>
                 </label>
                 <textarea
                   required
                   rows={3}
-                  placeholder="e.g. Rate issue, competitor se le liya, project delay..."
+                  placeholder="e.g. Price mismatch, purchased from competitor, project delayed..."
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-blue-600"

@@ -6,8 +6,8 @@ import { getProductsStockSummary, recordStockMovement } from "@/lib/stock";
 import { z } from "zod";
 
 const createProductSchema = z.object({
-  name: z.string().min(2, "Product name kam se kam 2 characters ka hona chahiye").trim(),
-  sku: z.string().min(2, "SKU zaroori hai").toUpperCase().trim(),
+  name: z.string().min(2, "Product name must be at least 2 characters").trim(),
+  sku: z.string().min(2, "SKU is required").toUpperCase().trim(),
   size: z.string().optional(),
   hsn: z.string().trim().default("7308"),
   unit: z.enum(["NOS", "KG", "MTR", "SET", "SQM"]).default("NOS"),
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
 
     if (session.user.role !== "admin") {
       return NextResponse.json(
-        { ok: false, error: "Sirf admin naya product create kar sakte hain" },
+        { ok: false, error: "Only admin can create new products" },
         { status: 403 }
       );
     }
@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
     const existing = await Product.findOne({ sku: parsed.data.sku });
     if (existing) {
       return NextResponse.json(
-        { ok: false, error: `SKU '${parsed.data.sku}' pehle se maujood hai` },
+        { ok: false, error: `SKU '${parsed.data.sku}' already exists` },
         { status: 409 }
       );
     }

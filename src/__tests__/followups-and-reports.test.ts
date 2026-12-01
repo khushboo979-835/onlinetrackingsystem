@@ -43,7 +43,7 @@ describe("FollowUp Validation & Snooze Rules", () => {
       if (!note.trim()) return { valid: false, error: "Note is required" };
       const isClosed = stage === "DELIVERED" || status !== "OPEN";
       if (!isClosed && !nextDate) {
-        return { valid: false, error: "Agli follow-up tareekh (nextDate) daalna zaroori hai" };
+        return { valid: false, error: "Next follow-up date (nextDate) is required" };
       }
       return { valid: true };
     };

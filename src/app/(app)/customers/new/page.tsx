@@ -72,7 +72,7 @@ export default function NewCustomerPage() {
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "Party save nahi ho payi");
+        throw new Error(json.error?.message || "Failed to save party");
       }
 
       if (json.data.warning) {
@@ -82,7 +82,7 @@ export default function NewCustomerPage() {
       router.push(`/customers/${json.data.id}`);
       router.refresh();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Save karne me samasya aayi");
+      setError(err instanceof Error ? err.message : "Error saving party");
       setLoading(false);
     }
   };
@@ -97,9 +97,9 @@ export default function NewCustomerPage() {
           <ArrowLeft className="w-5 h-5" />
         </Link>
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Nayi Party Jodein</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Add New Party</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Party ka naam, contact aur GST vivaran bharein.
+            Enter party name, contact details, and GST information.
           </p>
         </div>
       </div>
@@ -108,7 +108,7 @@ export default function NewCustomerPage() {
         <div className="p-4 rounded-xl bg-red-50 border border-red-200 flex items-start gap-3 text-red-700 text-sm">
           <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold">Party Save Nahi Hui</p>
+            <p className="font-semibold">Could Not Save Party</p>
             <p className="text-xs text-red-600 mt-0.5">{error}</p>
           </div>
         </div>
@@ -118,7 +118,7 @@ export default function NewCustomerPage() {
         <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-3 text-amber-800 text-sm">
           <CheckCircle2 className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold">Chetavni</p>
+            <p className="font-semibold">Warning</p>
             <p className="text-xs text-amber-700 mt-0.5">{warning}</p>
           </div>
         </div>
@@ -128,7 +128,7 @@ export default function NewCustomerPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Party / Company Ka Naam <span className="text-red-500">*</span>
+              Party / Company Name <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
@@ -142,7 +142,7 @@ export default function NewCustomerPage() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Contact Person (Sampark Vyakti)
+              Contact Person
             </label>
             <input
               type="text"
@@ -170,16 +170,16 @@ export default function NewCustomerPage() {
                 className="w-full pl-12 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">Ek staff ke paas ek phone number ek hi baar darj ho sakta hai.</p>
+            <p className="text-[11px] text-slate-400 mt-1">Each phone number can only be registered once per staff member.</p>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              WhatsApp Number (Agar alag hai)
+              WhatsApp Number (If different)
             </label>
             <input
               type="tel"
-              placeholder="Khaali chhodne par phone number hi use hoga"
+              placeholder="Leave blank to use mobile number"
               value={whatsapp}
               onChange={(e) => setWhatsapp(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-600"
@@ -214,7 +214,7 @@ export default function NewCustomerPage() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Shehar (City)
+              City
             </label>
             <input
               type="text"
@@ -227,7 +227,7 @@ export default function NewCustomerPage() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Rajya (State)
+              State
             </label>
             <input
               type="text"
@@ -253,7 +253,7 @@ export default function NewCustomerPage() {
 
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Address (Pata)
+              Address
             </label>
             <input
               type="text"
@@ -266,11 +266,11 @@ export default function NewCustomerPage() {
 
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Notes / Vishesh Vivaran
+              Notes / Special Remarks
             </label>
             <textarea
               rows={3}
-              placeholder="Party ke baare me koi zaroori note (e.g. payment terms, site location)..."
+              placeholder="Any important notes about the party (e.g. payment terms, site location)..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
@@ -280,14 +280,14 @@ export default function NewCustomerPage() {
           {isAdmin && (
             <div className="sm:col-span-2 p-4 bg-slate-50 rounded-xl border border-slate-200">
               <label className="block text-xs font-bold text-slate-800 mb-1">
-                Admin: Kis Staff Ko Assign Karna Hai?
+                Admin: Assign to Staff Member
               </label>
               <select
                 value={ownerId}
                 onChange={(e) => setOwnerId(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
               >
-                <option value="">Aapke apne naam se (Admin)</option>
+                <option value="">Assign to Yourself (Admin)</option>
                 {staffList.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -313,10 +313,10 @@ export default function NewCustomerPage() {
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Save Ho Raha Hai...</span>
+                <span>Saving...</span>
               </>
             ) : (
-              <span>Party Save Karein</span>
+              <span>Save Party</span>
             )}
           </button>
         </div>

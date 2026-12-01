@@ -17,7 +17,7 @@ interface RouteParams {
 const productionLogSchema = z.object({
   itemIndex: z.number().int().min(0).optional(),
   orderItemId: z.string().optional(),
-  qty: z.coerce.number().positive("Production quantity 0 se badi honi chahiye"),
+  qty: z.coerce.number().positive("Production quantity must be greater than 0"),
   note: z.string().trim().optional(),
 });
 
@@ -28,7 +28,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const body = await req.json();
@@ -45,11 +45,11 @@ export async function POST(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila ya aapke daayre me nahi hai");
+      return notFoundResponse("Order not found or outside your access scope");
     }
 
     if (order.status !== "OPEN") {
-      return badRequestResponse(`Cancelled ya Lost order par production log nahi ho sakta (${order.status})`);
+      return badRequestResponse(`Cannot log production on a Cancelled or Lost order (${order.status})`);
     }
 
     // Find the target order item
@@ -64,7 +64,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
     }
 
     if (targetIndex < 0 || targetIndex >= order.items.length) {
-      return badRequestResponse("Order item select karna zaroori hai");
+      return badRequestResponse("Please select an order item");
     }
 
     const item = order.items[targetIndex];

@@ -18,12 +18,12 @@ export default function ChangePasswordPage() {
     setError("");
 
     if (newPassword.length < 8) {
-      setError("Naya password kam se kam 8 characters ka hona chahiye");
+      setError("New password must be at least 8 characters");
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setError("Naya password aur confirm password match nahi kar rahe");
+      setError("New password and confirm password do not match");
       return;
     }
 
@@ -38,7 +38,7 @@ export default function ChangePasswordPage() {
 
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setError(data.error?.message || "Password update nahi ho paya");
+        setError(data.error?.message || "Failed to update password");
       } else {
         setSuccess(true);
         setTimeout(() => {
@@ -47,7 +47,7 @@ export default function ChangePasswordPage() {
         }, 1500);
       }
     } catch {
-      setError("Network error. Kripya dobara prayas karein.");
+      setError("Network error. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -60,9 +60,9 @@ export default function ChangePasswordPage() {
           <div className="mx-auto w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center">
             <KeyRound className="w-6 h-6" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900">Naya Password Set Karein</h1>
+          <h1 className="text-xl font-bold text-slate-900">Set New Password</h1>
           <p className="text-xs text-slate-500">
-            Security ke liye pehle login par ya reset ke baad apna personal password set karna anivarya hai.
+            For security reasons, you must set your personal password on first login or after a password reset.
           </p>
         </div>
 
@@ -76,7 +76,7 @@ export default function ChangePasswordPage() {
         {success && (
           <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-lg text-xs flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>Password safaltapoorvak badal gaya! Dashboard par le jaya ja raha hai...</span>
+            <span>Password changed successfully! Redirecting to dashboard...</span>
           </div>
         )}
 
@@ -97,7 +97,7 @@ export default function ChangePasswordPage() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-              Naya Password (min 8 characters) *
+              New Password (min 8 characters) *
             </label>
             <input
               type="password"
@@ -112,7 +112,7 @@ export default function ChangePasswordPage() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-              Naya Password Dobara Dalein (Confirm) *
+              Confirm New Password *
             </label>
             <input
               type="password"
@@ -134,7 +134,7 @@ export default function ChangePasswordPage() {
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
               <>
-                <span>Password Update Karein</span>
+                <span>Update Password</span>
                 <ArrowRight className="w-4 h-4" />
               </>
             )}

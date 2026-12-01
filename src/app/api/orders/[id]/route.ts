@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     await connectDB();
@@ -40,7 +40,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
       .lean();
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     // Fetch payments for this order
@@ -151,7 +151,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error fetching order:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Order fetch karne me samasya aayi" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to load order" } },
       { status: 500 }
     );
   }
@@ -165,7 +165,7 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const body = await req.json();
@@ -183,7 +183,7 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
 
     const order = await Order.findOne(filter);
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     // Optimistic Concurrency Check
@@ -194,7 +194,7 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
             ok: false,
             error: {
               code: "CONFLICT",
-              message: "Order data kisi aur user ne update kar diya hai. Kripya page reload karein.",
+              message: "Order data was updated by another user. Please reload the page.",
             },
           },
           { status: 409 }
@@ -207,7 +207,7 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
     // Rule: Allow editing items only while stage is QUOTATION (after that, only admin with reason, and log it)
     if (data.items) {
       if (order.stage !== "QUOTATION" && user.role !== "admin") {
-        return badRequestResponse("Stage 'QUOTATION' ke baad items kewal Admin edit kar sakte hain.");
+        return badRequestResponse("After the 'QUOTATION' stage, only Admin can edit items.");
       }
     }
 
@@ -310,7 +310,7 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error updating order:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Order update nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to update order" } },
       { status: 500 }
     );
   }

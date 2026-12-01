@@ -47,12 +47,12 @@ describe("File Upload Validation (Size & MIME Type)", () => {
   const validateUploadFile = (fileSize: number, mimeType: string) => {
     const MAX_SIZE = 10 * 1024 * 1024; // 10MB
     if (fileSize > MAX_SIZE) {
-      return { valid: false, error: "File 10MB se badi nahi honi chahiye" };
+      return { valid: false, error: "File size must not exceed 10MB" };
     }
     const isImage = mimeType.startsWith("image/");
     const isPdf = mimeType === "application/pdf";
     if (!isImage && !isPdf) {
-      return { valid: false, error: "Keval image (JPG, PNG) ya PDF document upload kar sakte hain" };
+      return { valid: false, error: "Only images (JPG, PNG) or PDF documents can be uploaded" };
     }
     return { valid: true };
   };
@@ -67,7 +67,7 @@ describe("File Upload Validation (Size & MIME Type)", () => {
     const elevenMb = 11 * 1024 * 1024;
     const result = validateUploadFile(elevenMb, "image/jpeg");
     expect(result.valid).toBe(false);
-    expect(result.error).toContain("10MB se badi");
+    expect(result.error).toContain("exceed 10MB");
   });
 
   it("should reject non-image, non-pdf MIME types", () => {

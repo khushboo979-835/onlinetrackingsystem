@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const followUpSchema = z.object({
   mode: z.enum(["CALL", "WHATSAPP", "VISIT", "EMAIL"]).default("CALL"),
-  note: z.string().min(2, "Follow-up note likhna zaroori hai").trim(),
+  note: z.string().min(2, "Follow-up note is required").trim(),
   outcome: z.string().trim().optional(),
   nextDate: z.string().optional(),
 });

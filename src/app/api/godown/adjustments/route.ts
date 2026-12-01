@@ -5,12 +5,12 @@ import { recordStockMovement, getSingleProductStock } from "@/lib/stock";
 import { z } from "zod";
 
 const adjustmentSchema = z.object({
-  productId: z.string().min(1, "Product zaroori hai"),
+  productId: z.string().min(1, "Product is required"),
   type: z.enum(["ADJUSTMENT_IN", "ADJUSTMENT_OUT"], {
     message: "Adjustment type must be ADJUSTMENT_IN or ADJUSTMENT_OUT",
   }),
-  qty: z.coerce.number().positive("Quantity 0 se badi honi chahiye"),
-  reason: z.string().min(3, "Adjustment ka reason zaroori hai (min 3 characters)").trim(),
+  qty: z.coerce.number().positive("Quantity must be greater than 0"),
+  reason: z.string().min(3, "Adjustment reason is required (min 3 characters)").trim(),
   note: z.string().optional(),
 });
 
@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
     // Admin only rule from Section 3
     if (session.user.role !== "admin") {
       return NextResponse.json(
-        { ok: false, error: "Stock adjustments sirf admin kar sakte hain" },
+        { ok: false, error: "Only admin can perform stock adjustments" },
         { status: 403 }
       );
     }

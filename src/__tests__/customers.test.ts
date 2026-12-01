@@ -84,7 +84,7 @@ describe("Data Wall Isolation on Customers (Staff A vs Staff B)", () => {
 
     const response = found
       ? { status: 200, ok: true, data: found }
-      : { status: 404, ok: false, message: "Customer nahi mila" };
+      : { status: 404, ok: false, message: "Customer not found" };
 
     expect(response.status).toBe(404);
     expect(response.ok).toBe(false);
@@ -100,7 +100,7 @@ describe("Data Wall Isolation on Customers (Staff A vs Staff B)", () => {
 
     const response = foundIndex !== -1
       ? { status: 200, ok: true }
-      : { status: 404, ok: false, message: "Customer nahi mila" };
+      : { status: 404, ok: false, message: "Customer not found" };
 
     expect(response.status).toBe(404);
     expect(response.ok).toBe(false);

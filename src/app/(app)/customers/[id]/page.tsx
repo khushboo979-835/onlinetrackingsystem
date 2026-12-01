@@ -153,7 +153,7 @@ export default function CustomerDetailPage({
       const res = await fetch(`/api/customers/${customerId}`);
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "Party nahi mili ya access nahi hai (404)");
+        throw new Error(json.error?.message || "Party not found or access denied (404)");
       }
       const data = json.data;
       setCustomer(data.customer);
@@ -231,7 +231,7 @@ export default function CustomerDetailPage({
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "Update nahi ho paya");
+        throw new Error(json.error?.message || "Failed to update party");
       }
 
       await fetchCustomer();
@@ -255,10 +255,10 @@ export default function CustomerDetailPage({
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "Reassign nahi ho paya");
+        throw new Error(json.error?.message || "Failed to reassign party");
       }
 
-      alert("Party doosre staff ko safaltapoorvak assign ho gayi!");
+      alert("Party successfully reassigned to the selected staff member!");
       setShowReassignModal(false);
       await fetchCustomer();
     } catch (err: unknown) {
@@ -272,7 +272,7 @@ export default function CustomerDetailPage({
     return (
       <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center">
         <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
-        <p className="text-sm text-slate-500">Party 360 data load ho raha hai...</p>
+        <p className="text-sm text-slate-500">Loading Party 360 data...</p>
       </div>
     );
   }
@@ -281,16 +281,16 @@ export default function CustomerDetailPage({
     return (
       <div className="bg-white p-8 rounded-2xl border border-red-200 text-center max-w-md mx-auto space-y-4">
         <AlertCircle className="w-12 h-12 text-red-500 mx-auto" />
-        <h2 className="text-lg font-bold text-slate-800">Record Nahi Mila (404)</h2>
+        <h2 className="text-lg font-bold text-slate-800">Record Not Found (404)</h2>
         <p className="text-xs text-slate-500">
-          Ye party maujood nahi hai ya aapke assigned parties ke daayre (Data Wall) me nahi aati.
+          This party does not exist or is outside your assigned access scope.
         </p>
         <Link
           href="/customers"
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Parties List Par Loutein</span>
+          <span>Back to Parties List</span>
         </Link>
       </div>
     );
@@ -669,13 +669,13 @@ export default function CustomerDetailPage({
               {orders.length === 0 ? (
                 <div className="text-center py-10 space-y-2">
                   <FileText className="w-8 h-8 text-slate-300 mx-auto" />
-                  <p className="text-sm font-semibold text-slate-700">Koi order darj nahi hai</p>
-                  <p className="text-xs text-slate-400">Is party ka pehla quotation banayein</p>
+                  <p className="text-sm font-semibold text-slate-700">No orders found</p>
+                  <p className="text-xs text-slate-400">Create the first quotation for this party</p>
                   <Link
                     href={`/orders/new?customerId=${customer.id}`}
                     className="inline-block mt-2 px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-lg shadow"
                   >
-                    + Naya Quotation Banayein
+                    + Create New Quotation
                   </Link>
                 </div>
               ) : (
@@ -724,7 +724,7 @@ export default function CustomerDetailPage({
           {activeTab === "items" && (
             <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
               {itemsSummary.length === 0 ? (
-                <div className="p-8 text-center text-slate-400 text-xs">Koi items summary nahi hai.</div>
+                <div className="p-8 text-center text-slate-400 text-xs">No items summary available.</div>
               ) : (
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 font-semibold text-slate-600">
@@ -767,7 +767,7 @@ export default function CustomerDetailPage({
               </div>
 
               {ledger.length === 0 ? (
-                <div className="p-8 text-center text-slate-400 text-xs">Koi ledger entries darj nahi hain.</div>
+                <div className="p-8 text-center text-slate-400 text-xs">No ledger entries recorded.</div>
               ) : (
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-100 border-b border-slate-200 font-semibold text-slate-600">
@@ -810,9 +810,9 @@ export default function CustomerDetailPage({
                 Follow-up History
               </h4>
               {loadingFollowups ? (
-                <p className="text-xs text-slate-400">Timeline load ho rahi hai...</p>
+                <p className="text-xs text-slate-400">Loading timeline...</p>
               ) : followups.length === 0 ? (
-                <p className="text-xs text-slate-400 italic">Abhi koi follow-up note darj nahi hai.</p>
+                <p className="text-xs text-slate-400 italic">No follow-up notes recorded yet.</p>
               ) : (
                 <div className="space-y-2.5">
                   {followups.map((f) => (
@@ -825,7 +825,7 @@ export default function CustomerDetailPage({
                       </div>
                       <p className="text-slate-700">{f.note}</p>
                       {f.outcome && (
-                        <p className="text-[11px] text-slate-500 italic">Nateeja: {f.outcome}</p>
+                        <p className="text-[11px] text-slate-500 italic">Outcome: {f.outcome}</p>
                       )}
                     </div>
                   ))}
@@ -839,7 +839,7 @@ export default function CustomerDetailPage({
             <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
               {files.length === 0 ? (
                 <div className="p-8 text-center text-slate-400 text-xs">
-                  Is party ke kisi order me abhi photo ya document upload nahi hua hai.
+                  No photos or documents have been uploaded for any order of this party.
                 </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -876,20 +876,20 @@ export default function CustomerDetailPage({
       {showReassignModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200">
-            <h3 className="text-base font-bold text-slate-900 mb-1">Party Doosre Staff Ko Reassign Karein</h3>
+            <h3 className="text-base font-bold text-slate-900 mb-1">Reassign Party to Another Staff</h3>
             <p className="text-xs text-slate-500 mb-4">
-              Is party ka pura ownership aur follow-up naye chune gaye staff ke paas transfer ho jayega.
+              Full ownership and follow-ups for this party will be transferred to the selected staff member.
             </p>
 
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Naya Staff Chunein</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Select New Staff</label>
                 <select
                   value={reassignTargetStaff}
                   onChange={(e) => setReassignTargetStaff(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
                 >
-                  <option value="">-- Staff Member Select Karein --</option>
+                  <option value="">-- Select Staff Member --</option>
                   {staffList.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}

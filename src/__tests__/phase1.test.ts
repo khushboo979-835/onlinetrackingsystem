@@ -139,7 +139,7 @@ describe("Phase 1 Core Verification", () => {
 
       const checkAdminAccess = (user: { role: string }) => {
         if (user.role !== "admin") {
-          return { status: 404, ok: false, message: "Page ya resource nahi mila" };
+          return { status: 404, ok: false, message: "Page or resource not found" };
         }
         return { status: 200, ok: true };
       };

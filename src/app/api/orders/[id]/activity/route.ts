@@ -20,7 +20,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     await connectDB();
@@ -31,7 +31,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const activities = await Activity.find({ orderId: order._id })
@@ -65,7 +65,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error fetching activity:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Activity history load nahi ho payi" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to load activity history" } },
       { status: 500 }
     );
   }

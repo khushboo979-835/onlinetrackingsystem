@@ -14,10 +14,10 @@ export default function NotFound() {
             Error 404
           </span>
           <h1 className="text-2xl font-extrabold text-slate-900">
-            Page Ya Record Nahi Mila
+            Page or Record Not Found
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 max-w-xs mx-auto">
-            Aap jis page ya party/order ko dekhna chahte hain, wo maujood nahi hai ya aapke assigned data daayre (Data Wall) me nahi aata.
+            The page, party, or order you are looking for does not exist or is outside your assigned access scope.
           </p>
         </div>
 

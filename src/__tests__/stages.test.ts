@@ -22,7 +22,7 @@ describe("Stage Transition Rules Engine", () => {
     const payments: StagePaymentInfo[] = [];
     const result = validateStageTransition("ADVANCE", baseOrder, payments, "staff");
     expect(result.valid).toBe(false);
-    expect(result.message).toContain("Advance Payment darj hona zaroori hai");
+    expect(result.message).toContain("Advance Payment must be recorded");
   });
 
   it("should allow moving to ADVANCE when advance payment is recorded", () => {
@@ -45,7 +45,7 @@ describe("Stage Transition Rules Engine", () => {
 
     const result = validateStageTransition("MANUFACTURING", orderInAdvance, payments, "staff");
     expect(result.valid).toBe(true);
-    expect(result.warning).toContain("tay shuda 50% (₹50000) se kam hai");
+    expect(result.warning).toContain("less than the required 50% (₹50000)");
   });
 
   it("should block moving to SHIPPING if manufacturing progress is below 100%", () => {
@@ -57,7 +57,7 @@ describe("Stage Transition Rules Engine", () => {
 
     const result = validateStageTransition("SHIPPING", orderInMfg, [], "staff");
     expect(result.valid).toBe(false);
-    expect(result.message).toContain("progress 100% honi chahiye");
+    expect(result.message).toContain("progress must be 100%");
   });
 
   it("should block moving to SHIPPING if shipping details are missing", () => {
@@ -70,7 +70,7 @@ describe("Stage Transition Rules Engine", () => {
 
     const result = validateStageTransition("SHIPPING", orderInMfg, [], "staff");
     expect(result.valid).toBe(false);
-    expect(result.message).toContain("Transporter ka naam, LR Number aur Dispatch Date");
+    expect(result.message).toContain("Transporter Name, LR Number, and Dispatch Date");
   });
 
   it("should allow moving to SHIPPING when manufacturing is 100% and shipping details are complete", () => {
@@ -98,7 +98,7 @@ describe("Stage Transition Rules Engine", () => {
 
     const result = validateStageTransition("DELIVERED", orderInShipping, [], "staff");
     expect(result.valid).toBe(false);
-    expect(result.message).toContain("Delivery Date darj hona zaroori hai");
+    expect(result.message).toContain("Delivery Date is required");
   });
 
   it("should allow moving to DELIVERED when deliveryDate is provided", () => {
@@ -121,7 +121,7 @@ describe("Stage Transition Rules Engine", () => {
 
     const result = validateStageTransition("ADVANCE", orderInShipping, [], "staff");
     expect(result.valid).toBe(false);
-    expect(result.message).toContain("Keval Admin hi order ko pichhli stage par le ja sakte hain");
+    expect(result.message).toContain("Only Admin can move an order back to a previous stage");
   });
 
   it("should allow admin to move backward in stage with warning", () => {
@@ -140,7 +140,7 @@ describe("Cancel and Lost Order Rules", () => {
   it("requires a non-empty reason when cancelling an order", () => {
     const validateCancel = (status: "CANCELLED" | "LOST", reason?: string) => {
       if (!reason?.trim()) {
-        return { valid: false, message: "Order cancel ya lost mark karne ke liye reason likhna zaroori hai." };
+        return { valid: false, message: "A reason is required to mark an order as cancelled or lost." };
       }
       return { valid: true };
     };
@@ -165,7 +165,7 @@ describe("Payment 24-Hour Edit/Delete Rules", () => {
     if (age > TWENTY_FOUR_HOURS_MS) {
       return {
         allowed: false,
-        message: "Payment darj hone ke 24 ghante baad sirf Admin hi ise edit ya delete kar sakte hain.",
+        message: "Only Admin can edit or delete a payment more than 24 hours after it was recorded.",
       };
     }
     return { allowed: true };
@@ -191,7 +191,7 @@ describe("Payment 24-Hour Edit/Delete Rules", () => {
 
     const result = canModifyPayment(oldPayment, user);
     expect(result.allowed).toBe(false);
-    expect(result.message).toContain("24 ghante baad sirf Admin");
+    expect(result.message).toContain("more than 24 hours");
   });
 
   it("allows admin to edit/delete payment at any time", () => {

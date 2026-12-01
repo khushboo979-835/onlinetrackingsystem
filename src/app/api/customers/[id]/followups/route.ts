@@ -20,7 +20,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Customer nahi mila");
+      return notFoundResponse("Customer not found");
     }
 
     await connectDB();
@@ -31,7 +31,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
     });
 
     if (!customer) {
-      return notFoundResponse("Customer nahi mila");
+      return notFoundResponse("Customer not found");
     }
 
     const followups = await FollowUp.find({
@@ -63,7 +63,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error fetching customer followups:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Follow-up timeline load nahi ho payi" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to load follow-up timeline" } },
       { status: 500 }
     );
   }

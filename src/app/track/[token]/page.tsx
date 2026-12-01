@@ -50,7 +50,7 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
   if (!order) {
     return (
       <TrackingError
-        message="Tracking link inactive hai ya expire ho chuki hai."
+        message="Tracking link is inactive or has expired."
         company={company}
       />
     );
@@ -124,14 +124,14 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
             <div className="flex flex-col sm:items-end justify-between gap-2 text-xs text-slate-500">
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(
-                  `Namaste! Aapka order ${order.quotationNo} ka live tracking link: https://ordertracking.vercel.app/track/${token}`
+                  `Hello! Here is the live tracking link for your order ${order.quotationNo}: https://ordertracking.vercel.app/track/${token}`
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition w-fit"
               >
                 <Share2 className="w-3.5 h-3.5" />
-                <span>WhatsApp Par Share Karein</span>
+                <span>Share on WhatsApp</span>
               </a>
 
               <div>
@@ -190,10 +190,10 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {isDone
-                          ? "Safaltapoorvak complete ho gaya ✓"
+                          ? "Completed successfully ✓"
                           : isCurrent
-                          ? "Abhi is stage par kaam chal raha hai."
-                          : "Agla kadam"}
+                          ? "Currently in progress at this stage."
+                          : "Upcoming step"}
                       </p>
                     </div>
                   </div>
@@ -208,7 +208,7 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-3">
             <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <Truck className="w-5 h-5 text-blue-600" />
-              <span>Shipping &amp; Transport Vivaran</span>
+              <span>Shipping &amp; Transport Details</span>
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-2">
@@ -232,7 +232,7 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
 
               {order.shipping.vehicleNo && (
                 <div>
-                  <span className="text-slate-400 block">Vehicle / Gaadi No:</span>
+                  <span className="text-slate-400 block">Vehicle Number:</span>
                   <span className="text-sm font-mono font-semibold text-slate-800 uppercase">
                     {order.shipping.vehicleNo}
                   </span>
@@ -241,7 +241,7 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
 
               {order.shipping.dispatchDate && (
                 <div>
-                  <span className="text-slate-400 block">Dispatch Tareekh:</span>
+                  <span className="text-slate-400 block">Dispatch Date:</span>
                   <span className="text-sm font-medium text-slate-800">
                     {formatDateIST(order.shipping.dispatchDate)}
                   </span>
@@ -334,7 +334,7 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
                       </span>
                     </div>
                     <span className="text-xs text-slate-500 font-mono">
-                      Tareekh: {formatDateIST(s.dispatchDate)}
+                      Date: {formatDateIST(s.dispatchDate)}
                     </span>
                   </div>
 
@@ -384,7 +384,7 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
               <span>Material Photos &amp; Bilty Copy</span>
             </h3>
             <p className="text-xs text-slate-500">
-              Company dwara share kiye gaye photos aur dispatch receipts.
+              Photos and dispatch receipts shared by the company.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
@@ -417,7 +417,7 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
                       rel="noopener noreferrer"
                       className="text-blue-600 font-bold hover:underline"
                     >
-                      Bada Dekhein ↗
+                      View Full Size ↗
                     </a>
                   </div>
                 </div>
@@ -429,7 +429,7 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
         {/* Footer Contact Box */}
         <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 text-center space-y-2">
           <p className="text-xs text-slate-600">
-            Kisi bhi jaankari ya sahayata ke liye company se sampark karein:
+            For any assistance or inquiries, please contact the company:
           </p>
           <p className="text-sm font-bold text-slate-900">{company.phone}</p>
           <p className="text-[11px] text-slate-400">{company.address}</p>
@@ -444,10 +444,10 @@ function TrackingError({ message, company }: { message: string; company: { name:
     <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
       <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-4 shadow-lg">
         <AlertTriangle className="w-12 h-12 text-amber-500 mx-auto" />
-        <h2 className="text-lg font-bold text-slate-900">Tracking Jaankari Uplabdh Nahi Hai</h2>
+        <h2 className="text-lg font-bold text-slate-900">Tracking Details Unavailable</h2>
         <p className="text-xs text-slate-500">{message}</p>
         <div className="pt-4 border-t border-slate-100">
-          <p className="text-xs text-slate-400">Kripya company se sampark karein:</p>
+          <p className="text-xs text-slate-400">Please contact the company:</p>
           <p className="text-sm font-bold text-slate-800 mt-1">{company.name}</p>
           <p className="text-xs font-semibold text-blue-600">{company.phone}</p>
         </div>

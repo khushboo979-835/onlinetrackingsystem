@@ -21,7 +21,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const { searchParams } = req.nextUrl;
@@ -36,7 +36,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const filter: Record<string, unknown> = {
@@ -75,7 +75,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error fetching attachments:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Attachments load nahi ho paye" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to load attachments" } },
       { status: 500 }
     );
   }
@@ -89,14 +89,14 @@ export async function POST(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const body = await req.json();
     const { stage, kind, url, publicId, resourceType, caption, visibleToCustomer } = body;
 
     if (!url || !publicId) {
-      return badRequestResponse("URL aur publicId zaroori hain");
+      return badRequestResponse("URL and publicId are required");
     }
 
     await connectDB();
@@ -107,7 +107,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const attachment = await Attachment.create({
@@ -150,7 +150,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error saving attachment:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Attachment save nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to save attachment" } },
       { status: 500 }
     );
   }

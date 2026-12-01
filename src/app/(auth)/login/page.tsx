@@ -25,14 +25,14 @@ export default function LoginPage() {
       });
 
       if (!res || res.error) {
-        setError(res?.error || "Invalid email ya password. Kripya dobara jaanchein.");
+        setError(res?.error || "Invalid email or password. Please check your credentials.");
         setLoading(false);
       } else {
         router.push("/dashboard");
         router.refresh();
       }
     } catch {
-      setError("Server connection me samasya aayi. Kripya thodi der baad prayas karein.");
+      setError("Server connection error. Please try again shortly.");
       setLoading(false);
     }
   };
@@ -52,7 +52,7 @@ export default function LoginPage() {
           <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 flex items-start gap-3 text-red-700 text-sm">
             <AlertCircle className="w-5 h-5 flex-shrink-0 text-red-500 mt-0.5" />
             <div>
-              <p className="font-semibold">Login nahi ho paya</p>
+              <p className="font-semibold">Login Failed</p>
               <p className="text-xs text-red-600 mt-0.5">{error}</p>
             </div>
           </div>
@@ -72,7 +72,7 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="aapka@email.com"
+                placeholder="you@company.com"
                 className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-300 bg-slate-50/50 text-slate-900 placeholder:text-slate-400 text-base focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition"
               />
             </div>
@@ -108,14 +108,14 @@ export default function LoginPage() {
                 <span>Checking...</span>
               </>
             ) : (
-              <span>Login Karein</span>
+              <span>Sign In</span>
             )}
           </button>
         </form>
 
         <div className="mt-8 pt-6 border-t border-slate-100 text-center">
           <p className="text-xs text-slate-400">
-            Agar password bhool gaye hain toh kripya admin se sampark karein.
+            Forgot your password? Please contact your system administrator.
           </p>
         </div>
       </div>

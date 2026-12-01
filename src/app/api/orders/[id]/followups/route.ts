@@ -22,7 +22,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     await connectDB();
@@ -33,7 +33,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const followups = await FollowUp.find({ orderId: order._id })
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error fetching order followups:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Follow-ups fetch karne me samasya aayi" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to load follow-ups" } },
       { status: 500 }
     );
   }
@@ -69,7 +69,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const body = await req.json();
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const { mode, note, outcome, nextDate } = parsed.data;
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
     // Requirement: nextDate REQUIRED unless order is delivered/closed
     const isOrderClosed = order.stage === "DELIVERED" || order.status !== "OPEN";
     if (!isOrderClosed && !nextDate) {
-      return badRequestResponse("Agli follow-up tareekh (nextDate) daalna zaroori hai");
+      return badRequestResponse("Next follow-up date (nextDate) is required");
     }
 
     const parsedNextDate = nextDate ? new Date(nextDate) : undefined;
@@ -145,7 +145,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error creating order followup:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Follow-up record nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to record follow-up" } },
       { status: 500 }
     );
   }

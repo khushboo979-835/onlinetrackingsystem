@@ -20,25 +20,25 @@ export async function POST(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Customer nahi mila");
+      return notFoundResponse("Customer not found");
     }
 
     const body = await req.json();
     const { newOwnerId } = body;
 
     if (!newOwnerId || !mongoose.Types.ObjectId.isValid(newOwnerId)) {
-      return badRequestResponse("Kripya valid staff member chunein");
+      return badRequestResponse("Please select a valid staff member");
     }
 
     await connectDB();
     const targetUser = await User.findById(newOwnerId);
     if (!targetUser || !targetUser.isActive) {
-      return badRequestResponse("Chuna gaya staff member active nahi hai");
+      return badRequestResponse("The selected staff member is not active");
     }
 
     const customer = await Customer.findById(id);
     if (!customer) {
-      return notFoundResponse("Customer nahi mila");
+      return notFoundResponse("Customer not found");
     }
 
     // Check if new owner already has a customer with this phone
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
 
     if (phoneConflict) {
       return badRequestResponse(
-        `${targetUser.name} ke paas is phone number se pehle se party '${phoneConflict.name}' darj hai.`
+        `${targetUser.name} already has a party '${phoneConflict.name}' registered with this phone number.`
       );
     }
 
@@ -71,7 +71,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error reassigning customer:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Customer reassign nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to reassign customer" } },
       { status: 500 }
     );
   }

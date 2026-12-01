@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Customer nahi mila");
+      return notFoundResponse("Customer not found");
     }
 
     await connectDB();
@@ -36,7 +36,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
 
     const customer = await Customer.findOne(filter).populate("ownerId", "name email role").lean();
     if (!customer) {
-      return notFoundResponse("Customer nahi mila");
+      return notFoundResponse("Customer not found");
     }
 
     // Fetch all non-cancelled orders for this party within user scope
@@ -246,7 +246,7 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Customer nahi mila");
+      return notFoundResponse("Customer not found");
     }
 
     const body = await req.json();
@@ -264,7 +264,7 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
 
     const customer = await Customer.findOne(filter);
     if (!customer) {
-      return notFoundResponse("Customer nahi mila");
+      return notFoundResponse("Customer not found");
     }
 
     const data = parsed.data;
@@ -278,7 +278,7 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
           phone: data.phone,
         });
         if (duplicate) {
-          return badRequestResponse(`Is phone number se pehle hi '${duplicate.name}' darj hai.`);
+          return badRequestResponse(`'${duplicate.name}' is already registered with this phone number.`);
         }
         customer.phone = data.phone;
       }
@@ -310,7 +310,7 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error updating customer:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Customer update nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to update customer" } },
       { status: 500 }
     );
   }
@@ -324,7 +324,7 @@ export async function DELETE(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Customer nahi mila");
+      return notFoundResponse("Customer not found");
     }
 
     await connectDB();
@@ -336,24 +336,24 @@ export async function DELETE(req: NextRequest, props: RouteParams) {
 
     const customer = await Customer.findOne(filter);
     if (!customer) {
-      return notFoundResponse("Customer nahi mila");
+      return notFoundResponse("Customer not found");
     }
 
     const orderCount = await Order.countDocuments({ customerId: customer._id });
     if (orderCount > 0) {
-      return badRequestResponse(`Is party ke ${orderCount} orders darj hain, ise delete nahi kiya ja sakta.`);
+      return badRequestResponse(`This party has ${orderCount} recorded order(s) and cannot be deleted.`);
     }
 
     await Customer.deleteOne({ _id: customer._id });
 
     return NextResponse.json({
       ok: true,
-      data: { message: "Party safaltapoorvak hata di gayi hai" },
+      data: { message: "Party removed successfully" },
     });
   } catch (error) {
     console.error("Error deleting customer:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Customer delete nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to delete customer" } },
       { status: 500 }
     );
   }

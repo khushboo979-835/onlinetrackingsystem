@@ -12,7 +12,7 @@ export async function GET() {
   try {
     const user = await getSessionUser();
     if (!user) return unauthorizedResponse();
-    if (user.role !== "admin") return notFoundResponse("Page ya resource nahi mila");
+    if (user.role !== "admin") return notFoundResponse("Page or resource not found");
 
     await connectDB();
 
@@ -83,7 +83,7 @@ export async function GET() {
   } catch (error) {
     console.error("Error generating admin reports:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Reports generate nahi ho payi" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to generate reports" } },
       { status: 500 }
     );
   }

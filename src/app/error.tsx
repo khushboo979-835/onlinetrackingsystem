@@ -24,13 +24,13 @@ export default function ErrorPage({
 
         <div className="space-y-2">
           <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-100 text-amber-800">
-            Kuchh Gadbad Hui (Error 500)
+            Something Went Wrong (Error 500)
           </span>
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900">
-            System Me Samasya Aayi
+            System Error Occurred
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 max-w-xs mx-auto">
-            Is request ko poora karne me rukawat aayi. Kripya dobara prayas karein ya system admin se sampark karein.
+            An unexpected error interrupted this request. Please try again or contact your system administrator.
           </p>
         </div>
 
@@ -40,7 +40,7 @@ export default function ErrorPage({
             className="flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md transition"
           >
             <RefreshCw className="w-4 h-4" />
-            <span>Dobara Prayas Karein</span>
+            <span>Try Again</span>
           </button>
           <Link
             href="/dashboard"

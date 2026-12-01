@@ -27,7 +27,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
     }
 
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     await connectDB();
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
       .lean();
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const cust = order.customerId as unknown as {
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
     } | null;
 
     if (!cust) {
-      return notFoundResponse("Customer nahi mila");
+      return notFoundResponse("Customer not found");
     }
 
     let docNumber = order.quotationNo;
@@ -139,7 +139,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error generating PDF:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "PDF generate karne me samasya aayi" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to generate PDF" } },
       { status: 500 }
     );
   }

@@ -35,7 +35,7 @@ export default function PaymentModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!amount || Number(amount) <= 0) {
-      setError("Amount 0 se bada hona chahiye");
+      setError("Amount must be greater than 0");
       return;
     }
 
@@ -58,7 +58,7 @@ export default function PaymentModal({
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "Payment save nahi ho paya");
+        throw new Error(json.error?.message || "Failed to save payment");
       }
 
       onPaymentRecorded();
@@ -75,10 +75,10 @@ export default function PaymentModal({
       <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
         <h3 className="text-lg font-bold text-slate-900 mb-1 flex items-center gap-2">
           <IndianRupee className="w-5 h-5 text-emerald-600" />
-          <span>Payment Darj Karein</span>
+          <span>Record Payment</span>
         </h3>
         <p className="text-xs text-slate-500 mb-4">
-          Customer se prapt hui advance ya balance payment record karein.
+          Record advance or balance payment received from the customer.
         </p>
 
         {error && (
@@ -115,7 +115,7 @@ export default function PaymentModal({
               >
                 <option value="UPI">UPI (GPay/PhonePe)</option>
                 <option value="BANK">Bank Transfer (NEFT/RTGS)</option>
-                <option value="CASH">Cash (Rokad)</option>
+                <option value="CASH">Cash</option>
                 <option value="CHEQUE">Cheque</option>
               </select>
             </div>
@@ -123,7 +123,7 @@ export default function PaymentModal({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Raqam (Amount in ₹) <span className="text-red-500">*</span>
+              Amount (in ₹) <span className="text-red-500">*</span>
             </label>
             <div className="relative">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
@@ -158,7 +158,7 @@ export default function PaymentModal({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Tareekh (Date)
+                Received Date
               </label>
               <input
                 type="date"
@@ -196,7 +196,7 @@ export default function PaymentModal({
               className="px-5 py-2 rounded-lg text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-60 flex items-center gap-1.5 shadow-md shadow-emerald-600/20"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              <span>Payment Save Karein</span>
+              <span>Save Payment</span>
             </button>
           </div>
         </form>

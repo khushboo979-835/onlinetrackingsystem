@@ -152,7 +152,7 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     console.error("Error listing orders:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Orders load nahi ho paye" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to load orders" } },
       { status: 500 }
     );
   }
@@ -198,7 +198,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (!customer) {
-      return notFoundResponse("Customer nahi mila ya aapke daayre me nahi hai");
+      return notFoundResponse("Customer not found or outside your access scope");
     }
 
     // Owner ID is taken from session; admin can optionally assign
@@ -291,7 +291,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error("Error creating order:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Quotation save nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to save quotation" } },
       { status: 500 }
     );
   }

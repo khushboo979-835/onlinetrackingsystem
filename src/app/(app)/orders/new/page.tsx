@@ -109,7 +109,7 @@ export default function NewOrderPage() {
     try {
       setIsScanning(true);
       setError(null);
-      setScanNotice("PO document upload aur scan ho raha hai...");
+      setScanNotice("Uploading and scanning PO document...");
 
       // 1. Authorize upload
       const signRes = await fetch("/api/uploads/sign", {
@@ -124,7 +124,7 @@ export default function NewOrderPage() {
 
       const signJson = await signRes.json();
       if (!signJson.ok) {
-        throw new Error(signJson.error?.message || "Upload authorization fail ho gayi");
+        throw new Error(signJson.error?.message || "Upload authorization failed");
       }
 
       const { signature, timestamp, apiKey, cloudName, folder } = signJson.data;
@@ -152,7 +152,7 @@ export default function NewOrderPage() {
       }
 
       // 3. Call OCR Scan API
-      setScanNotice("AI Claude document se items extract kar raha hai...");
+      setScanNotice("AI Claude is extracting items from your document...");
       const scanRes = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -161,7 +161,7 @@ export default function NewOrderPage() {
 
       const scanResult = await scanRes.json();
       if (!scanResult.ok) {
-        throw new Error(scanResult.error?.message || "Document scan fail ho gaya");
+        throw new Error(scanResult.error?.message || "Document scan failed");
       }
 
       const extracted = scanResult.data;
@@ -176,9 +176,9 @@ export default function NewOrderPage() {
         );
         if (found) {
           setSelectedCustomerId(found.id);
-          setScanNotice(`Matched Party: "${found.name}". Scanned items add kar diye gaye hain.`);
+          setScanNotice(`Matched Party: "${found.name}". Scanned items have been added.`);
         } else {
-          setScanNotice(`Scanned Party: "${extracted.partyName}". Kripya list se party select karein.`);
+          setScanNotice(`Scanned Party: "${extracted.partyName}". Please select the party from the list.`);
         }
       }
 
@@ -204,7 +204,7 @@ export default function NewOrderPage() {
       }
     } catch (err: unknown) {
       console.error("Scan error:", err);
-      setError((err as Error)?.message || "Document scan karne me dikkat aayi");
+      setError((err as Error)?.message || "Failed to scan document");
       setScanNotice(null);
     } finally {
       setIsScanning(false);
@@ -293,7 +293,7 @@ export default function NewOrderPage() {
 
   const handleRemoveItem = (id: string) => {
     if (items.length <= 1) {
-      alert("Kam se kam ek item hona zaroori hai");
+      alert("At least one item is required");
       return;
     }
     setItems((prev) => prev.filter((it) => it.id !== id));
@@ -313,13 +313,13 @@ export default function NewOrderPage() {
     if (saving) return; // Prevent double submit
 
     if (!selectedCustomerId) {
-      setError("Kripya pehle party (customer) select karein");
+      setError("Please select a party (customer) first");
       return;
     }
 
     const hasEmptyDescription = items.some((it) => !it.description.trim());
     if (hasEmptyDescription) {
-      setError("Sabhi items ka description bharna zaroori hai");
+      setError("All items must have a description");
       return;
     }
 
@@ -352,7 +352,7 @@ export default function NewOrderPage() {
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "Quotation save nahi ho paya");
+        throw new Error(json.error?.message || "Failed to save quotation");
       }
 
       router.push(`/orders/${json.data.id}`);
@@ -373,9 +373,9 @@ export default function NewOrderPage() {
           <ArrowLeft className="w-5 h-5" />
         </Link>
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Naya Quotation Banayein</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Create New Quotation</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Party chunein, items add karein, aur automatic quotation number generate karein.
+            Select a party, add items, and generate an automatic quotation number.
           </p>
         </div>
       </div>
@@ -384,7 +384,7 @@ export default function NewOrderPage() {
         <div className="p-4 rounded-xl bg-red-50 border border-red-200 flex items-start gap-3 text-red-700 text-sm">
           <AlertCircle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
           <div>
-            <p className="font-semibold">Quotation Create Nahi Ho Paya</p>
+            <p className="font-semibold">Could Not Create Quotation</p>
             <p className="text-xs text-red-600 mt-0.5">{error}</p>
           </div>
         </div>
@@ -396,18 +396,18 @@ export default function NewOrderPage() {
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
               <Building2 className="w-5 h-5 text-blue-600" />
-              <span>1. Party (Customer) Chunein</span>
+              <span>1. Select Party (Customer)</span>
             </h3>
             <Link
               href="/customers/new"
               className="text-xs font-semibold text-blue-600 hover:underline"
             >
-              + Nayi Party Jodein
+              + Add New Party
             </Link>
           </div>
 
           {loadingCustomers ? (
-            <p className="text-xs text-slate-400">Parties load ho rahi hain...</p>
+            <p className="text-xs text-slate-400">Loading parties...</p>
           ) : (
             <div>
               <select
@@ -416,7 +416,7 @@ export default function NewOrderPage() {
                 onChange={(e) => setSelectedCustomerId(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
               >
-                <option value="">-- Party Select Karein --</option>
+                <option value="">-- Select Party --</option>
                 {customers.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name} ({c.phone}) {c.city ? `• ${c.city}` : ""}
@@ -431,8 +431,8 @@ export default function NewOrderPage() {
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-100">
             <div>
-              <h3 className="text-base font-bold text-slate-800">2. Items Vivaran</h3>
-              <p className="text-xs text-slate-400">Material description, size, quantity aur rate dalein.</p>
+              <h3 className="text-base font-bold text-slate-800">2. Item Details</h3>
+              <p className="text-xs text-slate-400">Enter material description, size, quantity, and unit rate.</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -524,7 +524,7 @@ export default function NewOrderPage() {
                           value={item.productId || ""}
                           onChange={(e) => handleSelectProduct(item.id, e.target.value)}
                         >
-                          <option value="">Godown Item Chunein...</option>
+                          <option value="">Select Godown Item...</option>
                           {catalogProducts.map((p) => (
                             <option key={p.productId} value={p.productId}>
                               {p.sku} (Avail: {p.available})
@@ -600,7 +600,7 @@ export default function NewOrderPage() {
                       type="button"
                       onClick={() => handleRemoveItem(item.id)}
                       className="p-1.5 rounded-lg text-red-500 hover:bg-red-100 transition"
-                      title="Item hatayein"
+                      title="Remove item"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -620,7 +620,7 @@ export default function NewOrderPage() {
                       <span className="text-slate-500 font-mono">Reserved: {item.reserved ?? 0}</span>
                       {Number(item.qty) > (item.available || 0) && (
                         <span className="sm:ml-auto text-amber-700 font-medium bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                          ⚠ Shortfall: {Math.max(0, Number(item.qty) - (item.available || 0))} {item.unit} manufacture karni hogi
+                          ⚠ Shortfall: {Math.max(0, Number(item.qty) - (item.available || 0))} {item.unit} must be manufactured
                         </span>
                       )}
                     </div>
@@ -635,7 +635,7 @@ export default function NewOrderPage() {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Naya Item Jodein</span>
+              <span>+ Add New Item</span>
             </button>
           </div>
         </div>
@@ -671,7 +671,7 @@ export default function NewOrderPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Freight / Bhada (₹)</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Freight Charges (₹)</label>
                 <input
                   type="number"
                   min="0"
@@ -708,7 +708,7 @@ export default function NewOrderPage() {
               <label className="block text-xs font-semibold text-slate-700 mb-1">Internal Notes</label>
               <input
                 type="text"
-                placeholder="Koi internal remarks..."
+                placeholder="Any internal remarks..."
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
@@ -785,12 +785,12 @@ export default function NewOrderPage() {
                 {saving ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
-                    <span>Quotation Generate Ho Raha Hai...</span>
+                    <span>Generating Quotation...</span>
                   </>
                 ) : (
                   <>
                     <Save className="w-5 h-5" />
-                    <span>Quotation Save &amp; Generate Karein</span>
+                    <span>Save &amp; Generate Quotation</span>
                   </>
                 )}
               </button>

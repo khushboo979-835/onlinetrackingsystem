@@ -32,7 +32,7 @@ function canModifyPayment(payment: { ownerId: mongoose.Types.ObjectId; createdAt
     return {
       allowed: false,
       notFound: false,
-      message: "Payment darj hone ke 24 ghante baad sirf Admin hi ise edit ya delete kar sakte hain.",
+      message: "Only Admin can edit or delete a payment more than 24 hours after it was recorded.",
     };
   }
 
@@ -47,7 +47,7 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
 
     const { id, paymentId } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id) || !mongoose.Types.ObjectId.isValid(paymentId)) {
-      return notFoundResponse("Payment nahi mila");
+      return notFoundResponse("Payment not found");
     }
 
     await connectDB();
@@ -58,7 +58,7 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const payment = await Payment.findOne({
@@ -67,13 +67,13 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
     });
 
     if (!payment) {
-      return notFoundResponse("Payment nahi mila");
+      return notFoundResponse("Payment not found");
     }
 
     const perm = canModifyPayment(payment, user);
     if (!perm.allowed) {
-      if (perm.notFound) return notFoundResponse("Payment nahi mila");
-      return badRequestResponse(perm.message || "Aap is payment ko edit nahi kar sakte");
+      if (perm.notFound) return notFoundResponse("Payment not found");
+      return badRequestResponse(perm.message || "You cannot edit this payment");
     }
 
     const body = await req.json();
@@ -125,7 +125,7 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error editing payment:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Payment update nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to update payment" } },
       { status: 500 }
     );
   }
@@ -139,7 +139,7 @@ export async function DELETE(req: NextRequest, props: RouteParams) {
 
     const { id, paymentId } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id) || !mongoose.Types.ObjectId.isValid(paymentId)) {
-      return notFoundResponse("Payment nahi mila");
+      return notFoundResponse("Payment not found");
     }
 
     await connectDB();
@@ -150,7 +150,7 @@ export async function DELETE(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const payment = await Payment.findOne({
@@ -159,13 +159,13 @@ export async function DELETE(req: NextRequest, props: RouteParams) {
     });
 
     if (!payment) {
-      return notFoundResponse("Payment nahi mila");
+      return notFoundResponse("Payment not found");
     }
 
     const perm = canModifyPayment(payment, user);
     if (!perm.allowed) {
-      if (perm.notFound) return notFoundResponse("Payment nahi mila");
-      return badRequestResponse(perm.message || "Aap is payment ko delete nahi kar sakte");
+      if (perm.notFound) return notFoundResponse("Payment not found");
+      return badRequestResponse(perm.message || "You cannot delete this payment");
     }
 
     const deletedAmount = payment.amount;
@@ -189,12 +189,12 @@ export async function DELETE(req: NextRequest, props: RouteParams) {
 
     return NextResponse.json({
       ok: true,
-      data: { message: "Payment safaltapoorvak delete ho gaya" },
+      data: { message: "Payment deleted successfully" },
     });
   } catch (error) {
     console.error("Error deleting payment:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Payment delete nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to delete payment" } },
       { status: 500 }
     );
   }

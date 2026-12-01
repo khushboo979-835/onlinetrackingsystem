@@ -255,7 +255,7 @@ export default function OrderDetailPage({
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error?.message || "Token update failed");
       await fetchOrderData();
-      alert(action === "regenerate" ? "Naya public tracking link ban gaya!" : "Tracking link status badal gaya!");
+      alert(action === "regenerate" ? "New public tracking link generated!" : "Tracking link status updated!");
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Error updating token");
     } finally {
@@ -283,7 +283,7 @@ export default function OrderDetailPage({
       ]);
 
       if (!orderRes.ok || !orderJson.ok) {
-        throw new Error(orderJson.error?.message || "Order nahi mila (404)");
+        throw new Error(orderJson.error?.message || "Order not found (404)");
       }
 
       const ordData: OrderDetail = orderJson.data;
@@ -330,7 +330,7 @@ export default function OrderDetailPage({
     if (!selectedItemForProd) return;
     const qtyNum = Number(prodQty);
     if (!qtyNum || qtyNum <= 0) {
-      alert("Valid production quantity dalein");
+      alert("Please enter a valid production quantity");
       return;
     }
 
@@ -354,7 +354,7 @@ export default function OrderDetailPage({
       setProdQty("");
       setProdNote("");
       await fetchOrderData();
-      alert("Production entry safaltapoorvak darj ho gayi!");
+      alert("Production entry recorded successfully!");
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Failed to log production");
     } finally {
@@ -365,11 +365,11 @@ export default function OrderDetailPage({
   const handleCreateShipment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!shipTransporter.trim()) {
-      alert("Transporter ka naam zaroori hai");
+      alert("Transporter name is required");
       return;
     }
     if (!shipLrNumber.trim()) {
-      alert("LR / Bilty number zaroori hai");
+      alert("LR / Bilty number is required");
       return;
     }
 
@@ -381,7 +381,7 @@ export default function OrderDetailPage({
     }
 
     if (itemsToDispatch.length === 0) {
-      alert("Kam se kam ek item ki quantity dispatch ke liye chunein");
+      alert("Please select quantity for at least one item to dispatch");
       return;
     }
 
@@ -421,7 +421,7 @@ export default function OrderDetailPage({
       setShipFreightAmount("0");
       setShipNotes("");
       await fetchOrderData();
-      alert("Dispatch Challan safaltapoorvak ban gaya!");
+      alert("Dispatch Challan created successfully!");
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Failed to create dispatch");
     } finally {
@@ -459,7 +459,7 @@ export default function OrderDetailPage({
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error?.message || "Save error");
       await fetchOrderData();
-      alert("Manufacturing details safaltapoorvak save ho gayi!");
+      alert("Manufacturing details saved successfully!");
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -488,7 +488,7 @@ export default function OrderDetailPage({
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error?.message || "Save error");
       await fetchOrderData();
-      alert("Shipping vivaran safaltapoorvak save ho gaya!");
+      alert("Shipping details saved successfully!");
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -514,7 +514,7 @@ export default function OrderDetailPage({
       const json = await res.json();
       if (!res.ok || !json.ok) throw new Error(json.error?.message || "Save error");
       await fetchOrderData();
-      alert("Delivery vivaran safaltapoorvak save ho gaya!");
+      alert("Delivery details saved successfully!");
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -523,17 +523,17 @@ export default function OrderDetailPage({
   };
 
   const handleDeletePayment = async (paymentId: string) => {
-    if (!confirm("Kya aap sach me is payment record ko delete karna chahte hain?")) return;
+    if (!confirm("Are you sure you want to delete this payment record?")) return;
     try {
       const res = await fetch(`/api/orders/${orderId}/payments/${paymentId}`, {
         method: "DELETE",
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "Payment delete nahi ho paya");
+        throw new Error(json.error?.message || "Failed to delete payment");
       }
       await fetchOrderData();
-      alert("Payment record delete ho gaya");
+      alert("Payment record deleted");
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Delete failed");
     }
@@ -542,12 +542,12 @@ export default function OrderDetailPage({
   const handleSaveFollowUp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fuNote.trim()) {
-      alert("Follow-up note bharna zaroori hai");
+      alert("Follow-up note is required");
       return;
     }
     const isClosed = order?.stage === "DELIVERED" || order?.status !== "OPEN";
     if (!isClosed && !fuNextDate) {
-      alert("Agli follow-up date select karein");
+      alert("Please select the next follow-up date");
       return;
     }
 
@@ -566,7 +566,7 @@ export default function OrderDetailPage({
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error?.message || "Follow-up record nahi ho paya");
+        throw new Error(json.error?.message || "Failed to record follow-up");
       }
 
       setFuNote("");
@@ -574,7 +574,7 @@ export default function OrderDetailPage({
       setFuNextDate("");
       setShowFollowUpForm(false);
       await fetchOrderData();
-      alert("Follow-up record save ho gaya aur agli tareekh update ho gayi!");
+      alert("Follow-up recorded and next follow-up date updated!");
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Follow-up error");
     } finally {
@@ -586,7 +586,7 @@ export default function OrderDetailPage({
     return (
       <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center">
         <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600 mb-2" />
-        <p className="text-sm text-slate-500">Order vivaran load ho raha hai...</p>
+        <p className="text-sm text-slate-500">Loading order details...</p>
       </div>
     );
   }
@@ -595,16 +595,16 @@ export default function OrderDetailPage({
     return (
       <div className="bg-white p-8 rounded-2xl border border-red-200 text-center max-w-md mx-auto space-y-4">
         <AlertCircle className="w-12 h-12 text-red-500 mx-auto" />
-        <h2 className="text-lg font-bold text-slate-800">Record Nahi Mila (404)</h2>
+        <h2 className="text-lg font-bold text-slate-800">Record Not Found (404)</h2>
         <p className="text-xs text-slate-500">
-          Ye order maujood nahi hai ya aapke assigned orders ke daayre (Data Wall) me nahi aata.
+          This order does not exist or is outside your assigned access scope.
         </p>
         <Link
           href="/orders"
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Orders List Par Loutein</span>
+          <span>Back to Orders List</span>
         </Link>
       </div>
     );
@@ -667,11 +667,11 @@ export default function OrderDetailPage({
                 </a>
 
                 <a
-                  href={`https://wa.me/91${cust.whatsapp || cust.phone}?text=Namaste%20${encodeURIComponent(
+                  href={`https://wa.me/91${cust.whatsapp || cust.phone}?text=Hello%20${encodeURIComponent(
                     cust.name
-                  )},%20aapka%20order%20${order.quotationNo}%20amount%20${formatINR(
+                  )},%20here%20is%20an%20update%20for%20your%20order%20${order.quotationNo}%20(Total:%20${formatINR(
                     order.grandTotal
-                  )}%20update.`}
+                  )}).`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition"
@@ -687,7 +687,7 @@ export default function OrderDetailPage({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition"
             >
               <IndianRupee className="w-4 h-4" />
-              <span>Payment Record Karein</span>
+              <span>Record Payment</span>
             </button>
           </div>
         </div>
@@ -716,7 +716,7 @@ export default function OrderDetailPage({
           </div>
 
           <div>
-            <span className="text-xs text-slate-400 block font-medium">Advance Chahiye ({order.advanceRequiredPercent}%)</span>
+            <span className="text-xs text-slate-400 block font-medium">Advance Required ({order.advanceRequiredPercent}%)</span>
             <span className="text-sm font-semibold text-slate-700 font-mono">
               {formatINR(advanceAmountRequired)}
             </span>
@@ -794,9 +794,9 @@ export default function OrderDetailPage({
 
             {cust && (
               <a
-                href={`https://wa.me/91${cust.whatsapp || cust.phone}?text=Namaste%20${encodeURIComponent(
+                href={`https://wa.me/91${cust.whatsapp || cust.phone}?text=Hello%20${encodeURIComponent(
                   cust.name
-                )},%20aapke%20order%20(${order.quotationNo})%20ka%20live%20status%20yahan%20track%20karein:%20${encodeURIComponent(
+                )},%20track%20the%20live%20status%20of%20your%20order%20(${order.quotationNo})%20here:%20${encodeURIComponent(
                   typeof window !== "undefined"
                     ? `${window.location.origin}/track/${order.publicToken}`
                     : `https://ordertracking.vercel.app/track/${order.publicToken}`
@@ -1040,24 +1040,24 @@ export default function OrderDetailPage({
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-6">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
-              <h3 className="text-base font-bold text-slate-900">Payments &amp; Collection Hisab</h3>
-              <p className="text-xs text-slate-500">Advance aur balance payments ka vivaran.</p>
+              <h3 className="text-base font-bold text-slate-900">Payments &amp; Collection Ledger</h3>
+              <p className="text-xs text-slate-500">Details of advance and balance payments.</p>
             </div>
             <button
               onClick={() => setShowPaymentModal(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm"
             >
               <PlusCircle className="w-4 h-4" />
-              <span>Naya Payment Jodein</span>
+              <span>Add New Payment</span>
             </button>
           </div>
 
           {payments.length === 0 ? (
             <div className="p-8 text-center text-slate-400 bg-slate-50 rounded-xl border border-slate-200">
               <CreditCard className="w-10 h-10 mx-auto text-slate-300 mb-2" />
-              <p className="font-medium text-slate-700">Koi Payment Darj Nahi Hai</p>
+              <p className="font-medium text-slate-700">No Payments Recorded</p>
               <p className="text-xs text-slate-400 mt-0.5">
-                Customer se advance milne par &apos;Naya Payment Jodein&apos; dabayein.
+                Click &apos;Add New Payment&apos; when advance or balance payment is received.
               </p>
             </div>
           ) : (
@@ -1065,12 +1065,12 @@ export default function OrderDetailPage({
               <table className="w-full text-left text-sm text-slate-600">
                 <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500 border-b border-slate-200">
                   <tr>
-                    <th className="px-4 py-3">Tareekh</th>
+                    <th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3">Type</th>
                     <th className="px-4 py-3">Mode</th>
                     <th className="px-4 py-3">Reference / UTR</th>
                     <th className="px-4 py-3">Note</th>
-                    <th className="px-4 py-3 text-right">Raqam (Amount)</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
                     <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
@@ -1099,7 +1099,7 @@ export default function OrderDetailPage({
                         <button
                           onClick={() => handleDeletePayment(p.id)}
                           className="p-1 text-slate-400 hover:text-red-600 transition rounded hover:bg-red-50"
-                          title="Payment Delete Karein (24 ghante ke andar)"
+                          title="Delete Payment (within 24 hours)"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1122,9 +1122,9 @@ export default function OrderDetailPage({
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
-                <h3 className="text-base font-bold text-slate-900">Manufacturing Vivaran (Production)</h3>
+                <h3 className="text-base font-bold text-slate-900">Manufacturing Details (Production)</h3>
                 <p className="text-xs text-slate-500">
-                  Production progress update karein. Shipping ke liye 100% zaroori hai.
+                  Update production progress. 100% completion is required before shipping.
                 </p>
               </div>
               <button
@@ -1133,7 +1133,7 @@ export default function OrderDetailPage({
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm disabled:opacity-60"
               >
                 {savingMfg ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                <span>Progress Save Karein</span>
+                <span>Save Progress</span>
               </button>
             </div>
 
@@ -1158,7 +1158,7 @@ export default function OrderDetailPage({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Ready Tareekh (Estimated Ready Date)
+                  Estimated Ready Date
                 </label>
                 <input
                   type="date"
@@ -1189,7 +1189,7 @@ export default function OrderDetailPage({
               <div>
                 <h3 className="text-base font-bold text-slate-900">Item-wise Daily Production</h3>
                 <p className="text-xs text-slate-500">
-                  Shop-floor daily output darj karein. Ready items dispatch ke liye uplabdh hote hain.
+                  Log daily shop-floor output. Ready items become available for dispatch.
                 </p>
               </div>
             </div>
@@ -1202,7 +1202,7 @@ export default function OrderDetailPage({
                     <th className="px-3 py-2.5">Size</th>
                     <th className="px-3 py-2.5 text-right">Total Order</th>
                     <th className="px-3 py-2.5 text-right">Produced Qty</th>
-                    <th className="px-3 py-2.5 text-right">Ready / Baaki</th>
+                    <th className="px-3 py-2.5 text-right">Ready / Remaining</th>
                     <th className="px-3 py-2.5 text-center">Status</th>
                     <th className="px-3 py-2.5 text-center">Action</th>
                   </tr>
@@ -1286,7 +1286,7 @@ export default function OrderDetailPage({
                   <span>Dispatch Challans &amp; Partial Shipments</span>
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Multiple partial shipments: Har dispatch par alag Delivery Challan banta hai.
+                  Multiple partial shipments: Each dispatch generates a separate Delivery Challan.
                 </p>
               </div>
 
@@ -1311,15 +1311,15 @@ export default function OrderDetailPage({
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm"
               >
                 <PlusCircle className="w-4 h-4" />
-                <span>+ Naya Dispatch (Challan) Banayein</span>
+                <span>+ New Dispatch (Challan)</span>
               </button>
             </div>
 
             {shipments.length === 0 ? (
               <div className="p-8 text-center bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-400">
                 <Truck className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                <p className="font-semibold text-slate-600">Abhi tak koi dispatch challan issue nahi hua</p>
-                <p className="mt-0.5">Upar diye gaye button se pehla dispatch/challan create karein.</p>
+                <p className="font-semibold text-slate-600">No dispatch challans issued yet</p>
+                <p className="mt-0.5">Use the button above to create the first dispatch challan.</p>
               </div>
             ) : (
               <div className="space-y-3">
@@ -1337,7 +1337,7 @@ export default function OrderDetailPage({
                           {s.status}
                         </span>
                         <span className="text-xs text-slate-400 font-mono">
-                          Tareekh: {formatDateIST(s.dispatchDate)}
+                          Date: {formatDateIST(s.dispatchDate)}
                         </span>
                       </div>
 
@@ -1386,9 +1386,9 @@ export default function OrderDetailPage({
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div>
-                <h3 className="text-base font-bold text-slate-900">Shipping &amp; Dispatch Vivaran</h3>
+                <h3 className="text-base font-bold text-slate-900">Shipping &amp; Dispatch Details</h3>
                 <p className="text-xs text-slate-500">
-                  Transporter, LR Number (Bilty) aur vehicle details bharein.
+                  Enter transporter, LR number (Bilty), and vehicle details.
                 </p>
               </div>
               <button
@@ -1397,14 +1397,14 @@ export default function OrderDetailPage({
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm disabled:opacity-60"
               >
                 {savingShipping ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                <span>Shipping Save Karein</span>
+                <span>Save Shipping Details</span>
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Transporter Ka Naam <span className="text-red-500">*</span>
+                  Transporter Name <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
@@ -1429,7 +1429,7 @@ export default function OrderDetailPage({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Vehicle / Gaadi Number</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Vehicle Number</label>
                 <input
                   type="text"
                   placeholder="e.g. PB 65 AB 1234"
@@ -1462,13 +1462,13 @@ export default function OrderDetailPage({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Freight Bhada</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Freight Payment Mode</label>
                 <select
                   value={freightPaidBy}
                   onChange={(e) => setFreightPaidBy(e.target.value as "PAID_BY_COMPANY" | "TO_PAY_CUSTOMER")}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
                 >
-                  <option value="TO_PAY_CUSTOMER">To Pay (Customer Dega)</option>
+                  <option value="TO_PAY_CUSTOMER">To Pay (Paid by Customer)</option>
                   <option value="PAID_BY_COMPANY">Paid by Company (Billed)</option>
                 </select>
               </div>
@@ -1501,7 +1501,7 @@ export default function OrderDetailPage({
               <div>
                 <h3 className="text-base font-bold text-slate-900">Delivery Confirmation</h3>
                 <p className="text-xs text-slate-500">
-                  Site par material receiving aur delivery date darj karein.
+                  Record site material receipt and delivery date.
                 </p>
               </div>
               <button
@@ -1510,7 +1510,7 @@ export default function OrderDetailPage({
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm disabled:opacity-60"
               >
                 {savingDelivery ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                <span>Delivery Save Karein</span>
+                <span>Save Delivery</span>
               </button>
             </div>
 
@@ -1529,7 +1529,7 @@ export default function OrderDetailPage({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Received By (Kisko Mila)
+                  Received By
                 </label>
                 <input
                   type="text"
@@ -1589,7 +1589,7 @@ export default function OrderDetailPage({
             <div>
               <h3 className="text-base font-bold text-slate-900">Follow-up Timeline &amp; Calling Notes</h3>
               <p className="text-xs text-slate-500">
-                Party se baat-cheet ka hisab aur agli tareekh darj karein.
+                Record party conversation notes and schedule the next follow-up date.
               </p>
             </div>
             <button
@@ -1597,7 +1597,7 @@ export default function OrderDetailPage({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition shadow-sm"
             >
               <PlusCircle className="w-4 h-4" />
-              <span>Naya Follow-up Likhein</span>
+              <span>Log New Follow-up</span>
             </button>
           </div>
 
@@ -1605,7 +1605,7 @@ export default function OrderDetailPage({
           {showFollowUpForm && (
             <form onSubmit={handleSaveFollowUp} className="p-4 bg-amber-50/50 rounded-2xl border border-amber-200 space-y-4">
               <h4 className="text-xs font-bold text-amber-900 uppercase tracking-wider">
-                Follow-up Record Karein
+                Record Follow-up
               </h4>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1624,10 +1624,10 @@ export default function OrderDetailPage({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Nateeja / Outcome</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Outcome</label>
                   <input
                     type="text"
-                    placeholder="e.g. Rate negotiate kiya / Kal check karenge"
+                    placeholder="e.g. Negotiated rate / Will check tomorrow"
                     value={fuOutcome}
                     onChange={(e) => setFuOutcome(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
@@ -1636,7 +1636,7 @@ export default function OrderDetailPage({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Agli Follow-up Tareekh {order.stage !== "DELIVERED" && <span className="text-red-500">*</span>}
+                    Next Follow-up Date {order.stage !== "DELIVERED" && <span className="text-red-500">*</span>}
                   </label>
                   <input
                     type="date"
@@ -1655,7 +1655,7 @@ export default function OrderDetailPage({
                 <textarea
                   required
                   rows={2}
-                  placeholder="Kripya baat-cheet ka vivaran likhein (e.g. Manoj ji ne advance RTGS kal karne ko bola hai)..."
+                  placeholder="Enter conversation details (e.g. Promised advance RTGS transfer tomorrow)..."
                   value={fuNote}
                   onChange={(e) => setFuNote(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
@@ -1685,7 +1685,7 @@ export default function OrderDetailPage({
           {/* Timeline List */}
           {followups.length === 0 ? (
             <p className="text-xs text-slate-400 italic p-4 text-center bg-slate-50 rounded-xl">
-              Abhi tak koi follow-up record nahi kiya gaya hai. Upar diye gaye button se follow-up jodein.
+              No follow-ups recorded yet. Click the button above to add a follow-up.
             </p>
           ) : (
             <div className="space-y-3">
@@ -1708,7 +1708,7 @@ export default function OrderDetailPage({
                     )}
                     {fu.nextDate && (
                       <p className="text-[11px] text-blue-600 font-semibold">
-                        Agla Follow-up: {formatDateIST(fu.nextDate)}
+                        Next Follow-up: {formatDateIST(fu.nextDate)}
                       </p>
                     )}
                   </div>
@@ -1731,7 +1731,7 @@ export default function OrderDetailPage({
           </h3>
 
           {activities.length === 0 ? (
-            <p className="text-xs text-slate-400 p-4">Koi activity record nahi hui hai.</p>
+            <p className="text-xs text-slate-400 p-4">No activity recorded yet.</p>
           ) : (
             <div className="space-y-3">
               {activities.map((act) => (
@@ -1777,7 +1777,7 @@ export default function OrderDetailPage({
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <Hammer className="w-5 h-5 text-blue-600" />
-                <span>Daily Production Log Karein</span>
+                <span>Log Daily Production</span>
               </h2>
               <button
                 onClick={() => {
@@ -1797,13 +1797,13 @@ export default function OrderDetailPage({
                 <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200">
                   <span>Total Order: <strong className="font-mono">{selectedItemForProd.qty} {selectedItemForProd.unit}</strong></span>
                   <span>Produced: <strong className="font-mono text-blue-600">{selectedItemForProd.producedQty || 0} {selectedItemForProd.unit}</strong></span>
-                  <span>Baaki: <strong className="font-mono text-amber-600">{Math.max(0, selectedItemForProd.qty - (selectedItemForProd.producedQty || 0))} {selectedItemForProd.unit}</strong></span>
+                  <span>Remaining: <strong className="font-mono text-amber-600">{Math.max(0, selectedItemForProd.qty - (selectedItemForProd.producedQty || 0))} {selectedItemForProd.unit}</strong></span>
                 </div>
               </div>
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Aaj Kitna Produce Hua ({selectedItemForProd.unit}) *
+                  Quantity Produced Today ({selectedItemForProd.unit}) *
                 </label>
                 <input
                   type="number"
@@ -1845,7 +1845,7 @@ export default function OrderDetailPage({
                   className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center gap-1.5 shadow"
                 >
                   {loggingProd && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Output Save Karein</span>
+                  <span>Save Output</span>
                 </button>
               </div>
             </form>
@@ -1860,7 +1860,7 @@ export default function OrderDetailPage({
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <Truck className="w-5 h-5 text-blue-600" />
-                <span>Naya Dispatch &amp; Delivery Challan Banayein</span>
+                <span>Create New Dispatch &amp; Delivery Challan</span>
               </h2>
               <button
                 onClick={() => setShowShipModal(false)}
@@ -1874,7 +1874,7 @@ export default function OrderDetailPage({
               {/* Item quantities selection for partial dispatch */}
               <div className="space-y-2">
                 <label className="block font-bold text-slate-800">
-                  1. Dispatch Hone Wale Items &amp; Quantity Chunein *
+                  1. Select Items &amp; Quantities to Dispatch *
                 </label>
                 <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100">
                   {order.items.map((it) => {
@@ -1888,7 +1888,7 @@ export default function OrderDetailPage({
                           <div className="text-[11px] text-slate-500 flex items-center gap-2">
                             <span>Order: {it.qty} {it.unit}</span>
                             <span>• Dispatched: {it.dispatchedQty || 0}</span>
-                            <span className="text-blue-600 font-semibold">• Baaki: {remaining} {it.unit}</span>
+                            <span className="text-blue-600 font-semibold">• Remaining: {remaining} {it.unit}</span>
                           </div>
                         </div>
 
@@ -1919,10 +1919,10 @@ export default function OrderDetailPage({
 
               {/* Transport details */}
               <div className="space-y-2 pt-2 border-t border-slate-100">
-                <label className="block font-bold text-slate-800">2. Transport &amp; Bilty Vivaran</label>
+                <label className="block font-bold text-slate-800">2. Transport &amp; Bilty Details</label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Transporter Ka Naam *</label>
+                    <label className="block font-semibold text-slate-700 mb-1">Transporter Name *</label>
                     <input
                       type="text"
                       required
@@ -1947,7 +1947,7 @@ export default function OrderDetailPage({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Gaadi / Vehicle No</label>
+                    <label className="block font-semibold text-slate-700 mb-1">Vehicle Number</label>
                     <input
                       type="text"
                       placeholder="e.g. PB 65 AB 1234"
@@ -1957,7 +1957,7 @@ export default function OrderDetailPage({
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Driver Ka Naam</label>
+                    <label className="block font-semibold text-slate-700 mb-1">Driver Name</label>
                     <input
                       type="text"
                       placeholder="e.g. Ramesh"
@@ -2036,7 +2036,7 @@ export default function OrderDetailPage({
                   className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center gap-1.5 shadow"
                 >
                   {submittingShipment && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Challan Generate &amp; Dispatch Karein</span>
+                  <span>Generate Challan &amp; Dispatch</span>
                 </button>
               </div>
             </form>

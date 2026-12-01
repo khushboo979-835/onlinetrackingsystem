@@ -33,7 +33,7 @@ export async function GET(
 
     const stockInfo = await getSingleProductStock(id);
     if (!stockInfo) {
-      return NextResponse.json({ ok: false, error: "Product nahi mila" }, { status: 404 });
+      return NextResponse.json({ ok: false, error: "Product not found" }, { status: 404 });
     }
 
     // DATA WALL: Reservation breakdown by party is ADMIN-ONLY
@@ -67,7 +67,7 @@ export async function PATCH(
 
     if (session.user.role !== "admin") {
       return NextResponse.json(
-        { ok: false, error: "Sirf admin product update kar sakte hain" },
+        { ok: false, error: "Only admin can update products" },
         { status: 403 }
       );
     }
@@ -86,7 +86,7 @@ export async function PATCH(
 
     const product = await Product.findById(id);
     if (!product) {
-      return NextResponse.json({ ok: false, error: "Product nahi mila" }, { status: 404 });
+      return NextResponse.json({ ok: false, error: "Product not found" }, { status: 404 });
     }
 
     if (parsed.data.name !== undefined) product.name = parsed.data.name;

@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Customer nahi mila");
+      return notFoundResponse("Customer not found");
     }
 
     const { searchParams } = req.nextUrl;
@@ -42,7 +42,7 @@ export async function GET(req: NextRequest, props: RouteParams) {
     }).lean();
 
     if (!customer) {
-      return notFoundResponse("Customer nahi mila");
+      return notFoundResponse("Customer not found");
     }
 
     // Fetch all non-cancelled orders for this party

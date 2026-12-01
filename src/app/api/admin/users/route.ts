@@ -13,7 +13,7 @@ export async function GET() {
     const user = await getSessionUser();
     if (!user) return unauthorizedResponse();
     // Non-admin staff get 404
-    if (user.role !== "admin") return notFoundResponse("Page ya resource nahi mila");
+    if (user.role !== "admin") return notFoundResponse("Page or resource not found");
 
     await connectDB();
     const users = await User.find({}, "_id name email role isActive createdAt updatedAt")
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
     const user = await getSessionUser();
     if (!user) return unauthorizedResponse();
     // Non-admin staff get 404
-    if (user.role !== "admin") return notFoundResponse("Page ya resource nahi mila");
+    if (user.role !== "admin") return notFoundResponse("Page or resource not found");
 
     const body = await req.json();
     const parsed = createUserSchema.safeParse(body);
@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
 
     const existing = await User.findOne({ email: normalizedEmail });
     if (existing) {
-      return badRequestResponse("Is email se pehle hi account bana hua hai");
+      return badRequestResponse("An account with this email already exists");
     }
 
     const passwordHash = await bcrypt.hash(password, 10);

@@ -21,7 +21,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const body = await req.json();
@@ -40,7 +40,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     let newNextDate: Date;
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error snoozing follow-up:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Snooze nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to snooze follow-up" } },
       { status: 500 }
     );
   }

@@ -8,7 +8,7 @@ import mongoose from "mongoose";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/followups - Pipeline: Late, Aaj, Agle 7 din
+// GET /api/followups - Pipeline: Overdue, Today, Next 7 days
 export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser();
@@ -122,7 +122,7 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     console.error("Error fetching follow-ups pipeline:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Follow-ups pipeline load nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to load follow-ups pipeline" } },
       { status: 500 }
     );
   }

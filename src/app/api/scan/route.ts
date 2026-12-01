@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
           ok: false,
           error: {
             code: "RATE_LIMIT_EXCEEDED",
-            message: `Aapki aaj ki daily scan limit (${dailyLimit}) poori ho chuki hai. Kripya kal try karein ya Admin se limit badhwayein.`,
+            message: `Your daily scan limit (${dailyLimit}) has been reached. Please try again tomorrow or contact Admin to increase the limit.`,
           },
         },
         { status: 429 }
@@ -125,11 +125,11 @@ export async function POST(req: NextRequest) {
         userId: user.id,
         status: "FAILED",
         fileUrl,
-        errorMessage: "Cloudinary URL se file download nahi ho paayi",
+        errorMessage: "Failed to download file from Cloudinary URL",
         at: new Date(),
       });
       return NextResponse.json(
-        { ok: false, error: { code: "FETCH_ERROR", message: "File download karne me dikkat aayi" } },
+        { ok: false, error: { code: "FETCH_ERROR", message: "Failed to download file for scanning" } },
         { status: 400 }
       );
     }
@@ -231,7 +231,7 @@ Respond ONLY with a valid JSON object matching this schema, without markdown fen
   } catch (err: unknown) {
     console.error("Scan API error:", err);
     return NextResponse.json(
-      { ok: false, error: { code: "SCAN_FAILED", message: (err as Error)?.message || "Document scan nahi ho saka" } },
+      { ok: false, error: { code: "SCAN_FAILED", message: (err as Error)?.message || "Failed to scan document" } },
       { status: 500 }
     );
   }

@@ -20,7 +20,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
 
     const { id } = await props.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     const body = await req.json();
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
     });
 
     if (!order) {
-      return notFoundResponse("Order nahi mila");
+      return notFoundResponse("Order not found");
     }
 
     if (action === "regenerate") {
@@ -56,7 +56,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
   } catch (error) {
     console.error("Error updating public tracking token:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Token update fail ho gaya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to update tracking token" } },
       { status: 500 }
     );
   }

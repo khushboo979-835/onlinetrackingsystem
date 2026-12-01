@@ -19,19 +19,19 @@ export async function POST(req: NextRequest) {
 
     // Validate size (max 10MB)
     if (fileSize && Number(fileSize) > 10 * 1024 * 1024) {
-      return badRequestResponse("File size 10MB se zyada nahi ho sakti");
+      return badRequestResponse("File size cannot exceed 10MB");
     }
 
     // Validate file type (images and pdf only)
     if (fileType && !fileType.startsWith("image/") && fileType !== "application/pdf") {
-      return badRequestResponse("Keval image (JPG, PNG) ya PDF document upload kar sakte hain");
+      return badRequestResponse("Only image (JPG, PNG) or PDF documents can be uploaded");
     }
 
     let folder = `scans/${user.id}`;
 
     if (orderId) {
       if (!mongoose.Types.ObjectId.isValid(orderId)) {
-        return badRequestResponse("Valid orderId zaroori hai");
+        return badRequestResponse("Valid orderId is required");
       }
 
       await connectDB();
@@ -43,13 +43,13 @@ export async function POST(req: NextRequest) {
       });
 
       if (!order) {
-        return notFoundResponse("Order nahi mila");
+        return notFoundResponse("Order not found");
       }
 
       const sanitizedStage = (stage || "general").toLowerCase().replace(/[^a-z0-9_-]/g, "");
       folder = `orders/${orderId}/${sanitizedStage}`;
     } else if (purpose !== "scan") {
-      return badRequestResponse("Valid orderId ya purpose 'scan' zaroori hai");
+      return badRequestResponse("Valid orderId or purpose 'scan' is required");
     }
 
     const cloudName = process.env.CLOUDINARY_CLOUD_NAME || process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error("Error signing upload request:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Upload signature fail ho gayi" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Upload signature failed" } },
       { status: 500 }
     );
   }

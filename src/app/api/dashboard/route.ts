@@ -150,7 +150,7 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     console.error("Error computing dashboard:", error);
     return NextResponse.json(
-      { ok: false, error: { code: "SERVER_ERROR", message: "Dashboard data load nahi ho paya" } },
+      { ok: false, error: { code: "SERVER_ERROR", message: "Failed to load dashboard data" } },
       { status: 500 }
     );
   }
