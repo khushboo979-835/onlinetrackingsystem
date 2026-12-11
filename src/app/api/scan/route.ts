@@ -128,17 +128,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    const model = process.env.ANTHROPIC_MODEL || "claude-3-5-sonnet-20241022";
+    const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
+    const geminiModel = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+    const anthropicApiKey = process.env.ANTHROPIC_API_KEY?.trim();
+    const anthropicModel = process.env.ANTHROPIC_MODEL?.trim() || "claude-3-5-sonnet-20241022";
 
-    if (!apiKey) {
+    if (!geminiApiKey && !anthropicApiKey) {
       return NextResponse.json(
         {
           ok: false,
           error: {
             code: "SCANNER_NOT_CONFIGURED",
             message:
-              "AI document scanner is not configured on the server (missing ANTHROPIC_API_KEY). You can still enter the order manually alongside your document.",
+              "AI document scanner is not configured on the server (missing GEMINI_API_KEY or ANTHROPIC_API_KEY). You can still enter the order manually alongside your document.",
             allowManualFallback: true,
           },
         },
@@ -204,60 +206,151 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Call Anthropic Claude & validate with Zod (retry once on invalid JSON/schema)
-    const anthropic = new Anthropic({ apiKey });
+    // 3. Call AI provider (prefer free/configured GEMINI_API_KEY, otherwise Anthropic Claude)
     let extractedDoc: ExtractedDocument | null = null;
     let totalInputTokens = 0;
     let totalOutputTokens = 0;
     let lastError = "Failed to extract structured data";
 
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const promptText =
-        attempt === 0
-          ? "Extract all party details, items, taxes, totals, and confidence scores as valid JSON."
-          : "Previous output was invalid JSON. Return ONLY valid raw JSON matching the exact schema without markdown fences.";
-
-      const response = await anthropic.messages.create({
-        model,
-        max_tokens: 2500,
-        system: SYSTEM_PROMPT,
-        messages: [
-          {
-            role: "user",
-            content: [
-              (mediaType === "application/pdf"
-                ? {
-                    type: "document",
-                    source: { type: "base64", media_type: mediaType, data: base64Data },
-                  }
-                : {
-                    type: "image",
-                    source: { type: "base64", media_type: mediaType, data: base64Data },
-                  }) as unknown as Anthropic.Messages.ImageBlockParam,
-              { type: "text", text: promptText },
-            ],
-          },
-        ],
-      });
-
-      totalInputTokens += response.usage?.input_tokens || 0;
-      totalOutputTokens += response.usage?.output_tokens || 0;
-
-      const textBlock = response.content.find((c) => c.type === "text");
-      const rawText = textBlock?.text || "";
+    const parseExtractionText = (rawText: string): { doc?: ExtractedDocument; err?: string } => {
       const cleanJson = rawText.replace(/```json/gi, "").replace(/```/g, "").trim();
-
       try {
-        const parsedJson = JSON.parse(cleanJson);
+        const parsedJson: unknown = JSON.parse(cleanJson);
         const zodResult = ExtractedDocumentSchema.safeParse(parsedJson);
         if (zodResult.success) {
-          extractedDoc = zodResult.data;
-          break;
-        } else {
-          lastError = zodResult.error.issues[0]?.message || "Schema mismatch";
+          return { doc: zodResult.data };
         }
+        return { err: zodResult.error.issues[0]?.message || "Schema mismatch" };
       } catch {
-        lastError = "Invalid JSON from AI scanner";
+        return { err: "Invalid JSON from AI scanner" };
+      }
+    };
+
+    if (geminiApiKey) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent`;
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const promptText =
+          attempt === 0
+            ? "Extract all party details, items, taxes, totals, and confidence scores as valid JSON."
+            : "Previous output was invalid JSON. Return ONLY valid raw JSON matching the exact schema without markdown fences.";
+
+        const geminiRes = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": geminiApiKey,
+          },
+          body: JSON.stringify({
+            system_instruction: {
+              parts: [{ text: SYSTEM_PROMPT }],
+            },
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    inline_data: {
+                      mime_type: mediaType,
+                      data: base64Data,
+                    },
+                  },
+                  { text: promptText },
+                ],
+              },
+            ],
+            generationConfig: {
+              responseMimeType: "application/json",
+              temperature: 0.1,
+            },
+          }),
+        });
+
+        if (!geminiRes.ok) {
+          let apiMessage = `Gemini API error (${geminiRes.status})`;
+          try {
+            const errJson = (await geminiRes.json()) as { error?: { message?: string } };
+            if (errJson?.error?.message) {
+              apiMessage = errJson.error.message;
+            }
+          } catch {
+            // Keep HTTP status fallback
+          }
+          lastError = apiMessage;
+          if (geminiRes.status === 401 || geminiRes.status === 403 || geminiRes.status === 429) {
+            break;
+          }
+          continue;
+        }
+
+        const geminiData = (await geminiRes.json()) as {
+          candidates?: Array<{
+            content?: {
+              parts?: Array<{ text?: string }>;
+            };
+          }>;
+          usageMetadata?: {
+            promptTokenCount?: number;
+            candidatesTokenCount?: number;
+          };
+        };
+
+        totalInputTokens += geminiData.usageMetadata?.promptTokenCount || 0;
+        totalOutputTokens += geminiData.usageMetadata?.candidatesTokenCount || 0;
+
+        const rawText = (geminiData.candidates?.[0]?.content?.parts || [])
+          .map((p) => p.text || "")
+          .join("");
+        const result = parseExtractionText(rawText);
+        if (result.doc) {
+          extractedDoc = result.doc;
+          break;
+        }
+        if (result.err) lastError = result.err;
+      }
+    } else if (anthropicApiKey) {
+      const anthropic = new Anthropic({ apiKey: anthropicApiKey });
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const promptText =
+          attempt === 0
+            ? "Extract all party details, items, taxes, totals, and confidence scores as valid JSON."
+            : "Previous output was invalid JSON. Return ONLY valid raw JSON matching the exact schema without markdown fences.";
+
+        const response = await anthropic.messages.create({
+          model: anthropicModel,
+          max_tokens: 2500,
+          system: SYSTEM_PROMPT,
+          messages: [
+            {
+              role: "user",
+              content: [
+                (mediaType === "application/pdf"
+                  ? {
+                      type: "document",
+                      source: { type: "base64", media_type: mediaType, data: base64Data },
+                    }
+                  : {
+                      type: "image",
+                      source: { type: "base64", media_type: mediaType, data: base64Data },
+                    }) as unknown as Anthropic.Messages.ImageBlockParam,
+                { type: "text", text: promptText },
+              ],
+            },
+          ],
+        });
+
+        totalInputTokens += response.usage?.input_tokens || 0;
+        totalOutputTokens += response.usage?.output_tokens || 0;
+
+        const textBlock = response.content.find((c) => c.type === "text");
+        const rawText = textBlock?.text || "";
+        const result = parseExtractionText(rawText);
+        if (result.doc) {
+          extractedDoc = result.doc;
+          break;
+        }
+        if (result.err) lastError = result.err;
       }
     }
 

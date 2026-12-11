@@ -43,8 +43,10 @@ Copy `.env.example` to `.env.local` for local development and set all variables 
 | `CLOUDINARY_API_KEY` | **Yes** | Cloudinary API key |
 | `CLOUDINARY_API_SECRET` | **Yes** | Cloudinary API secret |
 | `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | **Yes** | Cloudinary cloud name exposed to browser |
-| `ANTHROPIC_API_KEY` | Optional | Server-only API key for `/orders/scan` OCR |
+| `ANTHROPIC_API_KEY` | Optional | Server-only Anthropic key for `/orders/scan` OCR (fallback if Gemini not set) |
 | `ANTHROPIC_MODEL` | Optional | Claude model ID (defaults to `claude-3-5-sonnet-20241022`) |
+| `GEMINI_API_KEY` | Optional | Free-tier Google AI Studio Gemini key for `/orders/scan` OCR (preferred if set) |
+| `GEMINI_MODEL` | Optional | Gemini model ID (defaults to `gemini-2.5-flash`) |
 
 > Company legal name, address, GSTIN, bank details, UPI ID, logo, GST defaults, prefixes, and scan daily limits are stored in MongoDB (`Settings` collection) and managed at `/admin/settings`.
 

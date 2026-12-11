@@ -121,12 +121,14 @@ vi.mock("@anthropic-ai/sdk", () => ({
 
 describe("Phase 6: Health, Scan Schema, Matching & Rate Limiting", () => {
   const originalEnv = process.env.ANTHROPIC_API_KEY;
+  const originalGeminiEnv = process.env.GEMINI_API_KEY;
   const originalFetch = global.fetch;
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockSessionUser = mockStaffUser;
     mockTodayCount = 0;
+    delete process.env.GEMINI_API_KEY;
     process.env.ANTHROPIC_API_KEY = "test-anthropic-key";
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -136,6 +138,7 @@ describe("Phase 6: Health, Scan Schema, Matching & Rate Limiting", () => {
 
   afterEach(() => {
     process.env.ANTHROPIC_API_KEY = originalEnv;
+    process.env.GEMINI_API_KEY = originalGeminiEnv;
     global.fetch = originalFetch;
   });
 
@@ -246,6 +249,81 @@ describe("Phase 6: Health, Scan Schema, Matching & Rate Limiting", () => {
     expect(json.data.partyCandidates[0].matchedBy).toBe("GSTIN");
     expect(json.data.items[0].productCandidates[0].sku).toBe("SP-900-600");
     expect(json.data.dailyUsage.used).toBe(1);
+  });
+
+  it("POST /api/scan uses GEMINI_API_KEY when configured and matches party/products", async () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    process.env.GEMINI_API_KEY = "test-gemini-key";
+
+    const geminiPayload = {
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  documentType: "QUOTATION",
+                  documentNo: "QT-99",
+                  documentDate: "2026-12-10",
+                  party: {
+                    name: "Patel Infrastructure Pvt Ltd",
+                    gstin: "07AABCP1234F1Z5",
+                    phone: "9876543210",
+                  },
+                  items: [
+                    {
+                      description: "Shuttering Plate",
+                      size: "900x600 mm",
+                      hsn: "7308",
+                      qty: 50,
+                      unit: "NOS",
+                      rate: 450,
+                      amount: 22500,
+                      confidence: 0.92,
+                    },
+                  ],
+                  subtotal: 22500,
+                  taxTotal: 4050,
+                  freight: 0,
+                  grandTotal: 26550,
+                  confidence: { partyName: 0.94, totals: 0.95 },
+                  warnings: [],
+                }),
+              },
+            ],
+          },
+        },
+      ],
+      usageMetadata: { promptTokenCount: 200, candidatesTokenCount: 95 },
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        arrayBuffer: async () => Buffer.from("fake-image-bytes"),
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => geminiPayload,
+      } as unknown as Response);
+    global.fetch = fetchMock;
+
+    const req = new NextRequest("http://localhost:3000/api/scan", {
+      method: "POST",
+      body: JSON.stringify({ fileUrl: "https://res.cloudinary.com/demo/image/upload/sample.jpg" }),
+    });
+
+    const res = await scanHandler(req);
+    expect(res.status).toBe(200);
+    expect(mockCreateMessage).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1][0])).toContain("generativelanguage.googleapis.com");
+
+    const json = await res.json();
+    expect(json.ok).toBe(true);
+    expect(json.data.party.name).toBe("Patel Infrastructure Pvt Ltd");
+    expect(json.data.items[0].productCandidates[0].sku).toBe("SP-900-600");
   });
 
   it("validates scan Zod schema & flags qty*rate and subtotal mismatches cleanly", () => {
