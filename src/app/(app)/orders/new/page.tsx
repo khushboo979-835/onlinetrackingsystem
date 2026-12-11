@@ -32,9 +32,11 @@ interface ProductCatalogItem {
   sku: string;
   name: string;
   size?: string;
+  hsn?: string;
   unit: string;
   category: string;
   defaultRate: number;
+  gstPercent?: number;
   onHand: number;
   reserved: number;
   available: number;
@@ -114,6 +116,11 @@ export default function NewOrderPage() {
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const idempotencyKeyRef = useRef<string>(
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  );
 
   // Document Scanning State
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -294,6 +301,7 @@ export default function NewOrderPage() {
           productId: prod.productId,
           description: prod.name,
           size: prod.size || "",
+          hsn: prod.hsn || it.hsn || "7308",
           unit: prod.unit,
           rate: prod.defaultRate || it.rate,
           onHand: prod.onHand,
@@ -457,7 +465,10 @@ export default function NewOrderPage() {
     try {
       const res = await fetch("/api/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-idempotency-key": idempotencyKeyRef.current,
+        },
         body: JSON.stringify({
           customerId: selectedCustomerId,
           items: items.map((it) => ({
@@ -741,6 +752,18 @@ export default function NewOrderPage() {
                         className="w-16 px-1.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold uppercase bg-white text-center"
                       />
                     </div>
+                    {item.productId && item.available !== undefined && (
+                      <p
+                        className={`mt-1 text-[11px] font-medium ${
+                          Number(item.qty) > item.available
+                            ? "text-amber-700 font-semibold"
+                            : "text-emerald-700"
+                        }`}
+                      >
+                        Available: {item.available} {item.unit}
+                        {Number(item.qty) > item.available && " (exceeds current stock)"}
+                      </p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-2">
@@ -1069,7 +1092,7 @@ export default function NewOrderPage() {
                 <label className="block text-xs font-semibold text-slate-700 mb-1">GSTIN (Optional)</label>
                 <input
                   type="text"
-                  placeholder="e.g. 04AAAAA0000A1Z5"
+                  placeholder="e.g. 22ABCDE1234F1Z5"
                   value={quickParty.gstin}
                   onChange={(e) =>
                     setQuickParty((p) => ({ ...p, gstin: e.target.value.toUpperCase() }))

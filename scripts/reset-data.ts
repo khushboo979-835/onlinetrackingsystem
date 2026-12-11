@@ -10,15 +10,19 @@ try {
 import mongoose from "mongoose";
 import readline from "readline";
 
-// Import all business models that should be wiped
+// Import all operational business models that should be wiped
 import { Customer } from "../src/models/Customer";
 import { Order } from "../src/models/Order";
 import { Payment } from "../src/models/Payment";
+import { Shipment } from "../src/models/Shipment";
+import { Product } from "../src/models/Product";
+import { StockMovement } from "../src/models/StockMovement";
 import { FollowUp } from "../src/models/FollowUp";
 import { Activity } from "../src/models/Activity";
 import { Attachment } from "../src/models/Attachment";
 import { Counter } from "../src/models/Counter";
 import { LoginAttempt } from "../src/models/LoginAttempt";
+import { ScanLog } from "../src/models/ScanLog";
 
 async function promptConfirmation(): Promise<string> {
   const rl = readline.createInterface({
@@ -28,7 +32,7 @@ async function promptConfirmation(): Promise<string> {
 
   return new Promise((resolve) => {
     rl.question(
-      '\n⚠️  WARNING: This will permanently delete ALL business data (Orders, Customers, Payments, Follow-ups, Attachments, Counters).\nUsers and credentials will NOT be deleted.\nTo proceed, type exactly "DELETE ALL DATA": ',
+      '\n⚠️  WARNING: This will permanently delete ALL business data (Orders, Customers, Payments, Shipments, Products, Stock Movements, Follow-ups, Attachments, ScanLogs, Counters).\nUsers and Company Settings will NOT be deleted.\nTo proceed, type exactly "DELETE ALL DATA": ',
       (answer) => {
         rl.close();
         resolve(answer.trim());
@@ -65,13 +69,30 @@ async function resetData() {
 
   console.log("Purging all business data...");
 
-  const [ordersRes, custRes, payRes, followRes, actRes, attRes, countRes, logAttRes] = await Promise.all([
+  const [
+    ordersRes,
+    custRes,
+    payRes,
+    shipRes,
+    prodRes,
+    moveRes,
+    followRes,
+    actRes,
+    attRes,
+    scanRes,
+    countRes,
+    logAttRes,
+  ] = await Promise.all([
     Order.deleteMany({}),
     Customer.deleteMany({}),
     Payment.deleteMany({}),
+    Shipment.deleteMany({}),
+    Product.deleteMany({}),
+    StockMovement.deleteMany({}),
     FollowUp.deleteMany({}),
     Activity.deleteMany({}),
     Attachment.deleteMany({}),
+    ScanLog.deleteMany({}),
     Counter.deleteMany({}),
     LoginAttempt.deleteMany({}),
   ]);
@@ -80,9 +101,13 @@ async function resetData() {
   console.log(`   - Orders deleted: ${ordersRes.deletedCount}`);
   console.log(`   - Customers deleted: ${custRes.deletedCount}`);
   console.log(`   - Payments deleted: ${payRes.deletedCount}`);
+  console.log(`   - Shipments deleted: ${shipRes.deletedCount}`);
+  console.log(`   - Products deleted: ${prodRes.deletedCount}`);
+  console.log(`   - Stock movements deleted: ${moveRes.deletedCount}`);
   console.log(`   - Follow-ups deleted: ${followRes.deletedCount}`);
   console.log(`   - Activities deleted: ${actRes.deletedCount}`);
   console.log(`   - Attachments deleted: ${attRes.deletedCount}`);
+  console.log(`   - Scan logs deleted: ${scanRes.deletedCount}`);
   console.log(`   - Counters reset: ${countRes.deletedCount}`);
   console.log(`   - Login attempts cleared: ${logAttRes.deletedCount}`);
 

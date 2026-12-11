@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { Order } from "@/models/Order";
 import { Shipment } from "@/models/Shipment";
+import { getOrInitializeSettings } from "@/models/Settings";
 import { getSessionUser, unauthorizedResponse, notFoundResponse, badRequestResponse } from "@/lib/session";
 import { ownerScope } from "@/lib/scope";
+import { calculateOrderTotals } from "@/lib/totals";
 import { generateOrderPdf } from "@/lib/pdf/generatePdf";
 import { PdfDocumentType } from "@/lib/pdf/DocumentTemplate";
 import mongoose from "mongoose";
@@ -58,57 +60,97 @@ export async function GET(req: NextRequest, props: RouteParams) {
       return notFoundResponse("Customer not found");
     }
 
-    let docNumber = order.quotationNo;
-    let docDate = order.quotationDate;
+    const docType = type.toLowerCase() as PdfDocumentType;
+    let docNumber = docType === "invoice" ? order.invoiceNo || order.quotationNo : order.quotationNo;
+    let docDate = docType === "invoice" && order.invoiceDate ? order.invoiceDate : order.quotationDate;
     let docItems = order.items;
-    let docShipping = order.shipping;
+    let docShipping = docType === "quotation" ? undefined : order.shipping;
+    let docSubtotal = order.subtotal;
+    let docDiscountAmount = order.discountAmount;
+    let docGstAmount = order.gstAmount;
+    let docFreight = order.freight;
+    let docRoundOff = order.roundOff;
+    let docGrandTotal = order.grandTotal;
 
-    if (type.toLowerCase() === "challan") {
-      const shipmentId = req.nextUrl.searchParams.get("shipmentId");
-      if (shipmentId && mongoose.Types.ObjectId.isValid(shipmentId)) {
-        const shipment = await Shipment.findOne({
-          _id: new mongoose.Types.ObjectId(shipmentId),
-          orderId: order._id,
-          ...ownerScope(user),
-        }).lean();
+    const shipmentId = req.nextUrl.searchParams.get("shipmentId");
+    if ((docType === "challan" || docType === "invoice") && shipmentId && mongoose.Types.ObjectId.isValid(shipmentId)) {
+      const shipment = await Shipment.findOne({
+        _id: new mongoose.Types.ObjectId(shipmentId),
+        orderId: order._id,
+        ...ownerScope(user),
+      }).lean();
 
-        if (shipment) {
-          docNumber = shipment.challanNo || shipment.shipmentNo;
-          docDate = shipment.dispatchDate;
-          docShipping = {
-            transporter: shipment.transporter,
-            lrNumber: shipment.lrNumber,
-            vehicleNo: shipment.vehicleNo,
-            dispatchDate: shipment.dispatchDate,
-          };
-          docItems = shipment.items.map((it) => ({
+      if (shipment) {
+        docNumber =
+          docType === "invoice"
+            ? shipment.invoiceNo || order.invoiceNo || shipment.challanNo || order.quotationNo
+            : shipment.challanNo || shipment.shipmentNo;
+        docDate = shipment.dispatchDate;
+        docShipping = {
+          transporter: shipment.transporter,
+          lrNumber: shipment.lrNumber,
+          vehicleNo: shipment.vehicleNo,
+          dispatchDate: shipment.dispatchDate,
+        };
+
+        const rawShipmentItems = shipment.items.map((it) => {
+          const matchedOrderItem = order.items.find(
+            (oi) => oi._id?.toString() === it.orderItemId
+          );
+          const rate = docType === "invoice" ? matchedOrderItem?.rate || 0 : 0;
+          return {
             description: it.description,
-            size: it.size || "",
-            hsn: "7308",
+            size: it.size || matchedOrderItem?.size || "",
+            hsn: matchedOrderItem?.hsn || "7308",
             qty: it.qty,
-            unit: it.unit || "NOS",
-            rate: 0,
-            amount: 0,
+            unit: it.unit || matchedOrderItem?.unit || "NOS",
+            rate,
+          };
+        });
+
+        if (docType === "invoice") {
+          const settings = await getOrInitializeSettings();
+          const computed = calculateOrderTotals(
+            rawShipmentItems,
+            order.discountPercent || 0,
+            order.gstPercent || 18,
+            shipment.freightAmount || 0,
+            settings.state,
+            cust.state,
+            settings.freightGstMode
+          );
+          docItems = computed.items.map((ci) => ({
+            ...ci,
+            size: ci.size || "",
+            hsn: ci.hsn || "7308",
           }));
+          docSubtotal = computed.subtotal;
+          docDiscountAmount = computed.discountAmount;
+          docGstAmount = computed.gstAmount;
+          docFreight = computed.freight;
+          docRoundOff = computed.roundOff;
+          docGrandTotal = computed.grandTotal;
+        } else {
+          docItems = rawShipmentItems.map((ci) => ({ ...ci, amount: 0 }));
         }
       }
     }
 
     const pdfBuffer = await generateOrderPdf({
-      type: type.toLowerCase() as PdfDocumentType,
+      type: docType,
       order: {
         quotationNo: docNumber,
         quotationDate: docDate,
         validTill: order.validTill,
         items: docItems,
-        subtotal: order.subtotal,
+        subtotal: docSubtotal,
         discountPercent: order.discountPercent,
-        discountAmount: order.discountAmount,
+        discountAmount: docDiscountAmount,
         gstPercent: order.gstPercent,
-        gstAmount: order.gstAmount,
-        freight: order.freight,
-        roundOff: order.roundOff,
-        grandTotal: order.grandTotal,
+        gstAmount: docGstAmount,
+        freight: docFreight,
+        roundOff: docRoundOff,
+        grandTotal: docGrandTotal,
         terms: order.terms,
         shipping: docShipping,
       },

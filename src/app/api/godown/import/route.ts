@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import Product, { ProductUnit, ProductCategory } from "@/models/Product";
 import { recordStockMovement } from "@/lib/stock";
+import { getSessionUser, unauthorizedResponse, notFoundResponse } from "@/lib/session";
 
 interface ImportRow {
   sku: string;
@@ -19,16 +19,11 @@ interface ImportRow {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await getSessionUser();
+    if (!user) return unauthorizedResponse();
 
-    if (session.user.role !== "admin") {
-      return NextResponse.json(
-        { ok: false, error: "Only admin can perform CSV imports" },
-        { status: 403 }
-      );
+    if (user.role !== "admin") {
+      return notFoundResponse("Page or resource not found");
     }
 
     const { rows } = (await req.json()) as { rows: ImportRow[] };
@@ -97,7 +92,7 @@ export async function POST(req: NextRequest) {
           productId: product._id,
           type: "OPENING",
           qty: openingStock,
-          byUserId: session.user.id,
+          byUserId: user.id,
           note: "Imported via CSV",
         });
       }

@@ -68,6 +68,8 @@ export default function FollowupsPage() {
   const [outcome, setOutcome] = useState("");
   const [nextDate, setNextDate] = useState("");
   const [savingDone, setSavingDone] = useState(false);
+  const [bannerMsg, setBannerMsg] = useState<{ type: "error" | "success"; text: string } | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const fetchFollowUps = useCallback(async () => {
     try {
@@ -107,6 +109,7 @@ export default function FollowupsPage() {
   }, [fetchFollowUps]);
 
   const handleSnooze = async (orderId: string, days: "1" | "3" | "7") => {
+    setBannerMsg(null);
     try {
       const res = await fetch(`/api/orders/${orderId}/snooze`, {
         method: "POST",
@@ -116,11 +119,12 @@ export default function FollowupsPage() {
       const json = await res.json();
       if (json.ok) {
         await fetchFollowUps();
+        setBannerMsg({ type: "success", text: `Follow-up snoozed by +${days} day(s).` });
       } else {
-        alert(json.error?.message || "Failed to snooze follow-up");
+        setBannerMsg({ type: "error", text: json.error?.message || "Failed to snooze follow-up" });
       }
     } catch {
-      alert("Network error");
+      setBannerMsg({ type: "error", text: "Network error while snoozing follow-up" });
     }
   };
 
@@ -128,11 +132,12 @@ export default function FollowupsPage() {
     e.preventDefault();
     if (!doneModalOrder) return;
     if (!note.trim()) {
-      alert("Note is required");
+      setModalError("Conversation summary note is required");
       return;
     }
 
     setSavingDone(true);
+    setModalError(null);
     try {
       const res = await fetch(`/api/orders/${doneModalOrder.id}/followups`, {
         method: "POST",
@@ -155,8 +160,9 @@ export default function FollowupsPage() {
       setOutcome("");
       setNextDate("");
       await fetchFollowUps();
+      setBannerMsg({ type: "success", text: "Follow-up saved and next date updated." });
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Error saving follow-up");
+      setModalError(err instanceof Error ? err.message : "Error saving follow-up");
     } finally {
       setSavingDone(false);
     }
@@ -193,8 +199,28 @@ export default function FollowupsPage() {
         )}
       </div>
 
+      {/* Inline Feedback Banner */}
+      {bannerMsg && (
+        <div
+          className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 ${
+            bannerMsg.type === "success"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-red-50 border-red-200 text-red-700"
+          }`}
+        >
+          <span>{bannerMsg.text}</span>
+          <button
+            type="button"
+            onClick={() => setBannerMsg(null)}
+            className="text-current opacity-70 hover:opacity-100 font-bold"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Tabs: Overdue / Today / Next 7 Days */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-1">
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-1 overflow-x-auto">
         <button
           onClick={() => setActiveTab("late")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition ${
@@ -359,6 +385,7 @@ export default function FollowupsPage() {
                 {/* Follow-up Done Button */}
                 <button
                   onClick={() => {
+                    setModalError(null);
                     setDoneModalOrder(item);
                     setNextDate(
                       new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]
@@ -408,6 +435,12 @@ export default function FollowupsPage() {
             <p className="text-xs text-slate-500 mb-4">
               Record a summary of your conversation and choose the next follow-up date.
             </p>
+
+            {modalError && (
+              <div className="mb-3 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
+                {modalError}
+              </div>
+            )}
 
             <form onSubmit={handleRecordDone} className="space-y-4">
               <div>

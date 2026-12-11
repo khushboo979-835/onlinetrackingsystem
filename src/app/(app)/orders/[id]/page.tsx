@@ -28,7 +28,8 @@ import {
   ExternalLink,
   RefreshCw,
   Trash2,
-  X
+  X,
+  Edit3
 } from "lucide-react";
 import { formatINR, formatDateIST } from "@/lib/totals";
 import StageBar, { OrderStage } from "@/components/StageBar";
@@ -77,6 +78,11 @@ interface ShipmentRecord {
 interface OrderDetail {
   id: string;
   quotationNo: string;
+  invoiceNo?: string | null;
+  invoiceDate?: string | null;
+  invoiceLocked?: boolean;
+  paymentStatus?: "PENDING" | "PARTIAL" | "PAID";
+  version?: number;
   quotationDate: string;
   validTill: string;
   customer: {
@@ -123,6 +129,7 @@ interface OrderDetail {
     remarks?: string;
   };
   publicToken: string;
+  publicEnabled?: boolean;
   terms: string;
   notes: string;
   advanceRequiredPercent: number;
@@ -200,7 +207,15 @@ export default function OrderDetailPage({
   const [shipEwayBill, setShipEwayBill] = useState("");
   const [shipFreightAmount, setShipFreightAmount] = useState("0");
   const [shipNotes, setShipNotes] = useState("");
+  const [shipOverrideReason, setShipOverrideReason] = useState("");
   const [submittingShipment, setSubmittingShipment] = useState(false);
+
+  // Mark Shipment Delivered Modal State
+  const [deliverModalShipment, setDeliverModalShipment] = useState<ShipmentRecord | null>(null);
+  const [deliverModalDate, setDeliverModalDate] = useState("");
+  const [deliverModalReceivedBy, setDeliverModalReceivedBy] = useState("");
+  const [deliverModalNotes, setDeliverModalNotes] = useState("");
+  const [markingDelivered, setMarkingDelivered] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -210,6 +225,25 @@ export default function OrderDetailPage({
   >("items");
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+
+  // Edit Order Items / Locked Invoice Modal State
+  const [showEditOrderModal, setShowEditOrderModal] = useState(false);
+  const [editItems, setEditItems] = useState<Array<{
+    productId?: string;
+    description: string;
+    size: string;
+    hsn: string;
+    qty: string;
+    unit: string;
+    rate: string;
+  }>>([]);
+  const [editDiscountPercent, setEditDiscountPercent] = useState("0");
+  const [editGstPercent, setEditGstPercent] = useState("18");
+  const [editFreight, setEditFreight] = useState("0");
+  const [editTerms, setEditTerms] = useState("");
+  const [editReason, setEditReason] = useState("");
+  const [editOrderError, setEditOrderError] = useState<string | null>(null);
+  const [savingOrderEdits, setSavingOrderEdits] = useState(false);
 
   // Manufacturing Form State
   const [mfgProgress, setMfgProgress] = useState(0);
@@ -235,6 +269,27 @@ export default function OrderDetailPage({
   // Tracking link state
   const [copied, setCopied] = useState(false);
   const [updatingToken, setUpdatingToken] = useState(false);
+  const [issuingInvoice, setIssuingInvoice] = useState(false);
+
+  const handleIssueInvoice = async () => {
+    if (!order || issuingInvoice) return;
+    if (order.invoiceLocked && order.invoiceNo) return;
+    if (!confirm("Issue and lock official Tax Invoice number for this order?")) return;
+    setIssuingInvoice(true);
+    try {
+      const res = await fetch(`/api/orders/${order.id}/invoice`, { method: "POST" });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error?.message || "Failed to issue invoice");
+      }
+      await fetchOrderData();
+      alert(`Invoice ${json.data.invoiceNo} issued and locked!`);
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to issue invoice");
+    } finally {
+      setIssuingInvoice(false);
+    }
+  };
 
   const handleCopyTrackingLink = () => {
     if (!order?.publicToken) return;
@@ -338,7 +393,10 @@ export default function OrderDetailPage({
     try {
       const res = await fetch(`/api/orders/${orderId}/production`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-idempotency-key": crypto.randomUUID(),
+        },
         body: JSON.stringify({
           orderItemId: selectedItemForProd._id,
           qty: qtyNum,
@@ -347,7 +405,8 @@ export default function OrderDetailPage({
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error || "Production entry failed");
+        const errMsg = typeof json.error === "string" ? json.error : json.error?.message;
+        throw new Error(errMsg || "Production entry failed");
       }
       setShowProdModal(false);
       setSelectedItemForProd(null);
@@ -364,6 +423,7 @@ export default function OrderDetailPage({
 
   const handleCreateShipment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingShipment) return;
     if (!shipTransporter.trim()) {
       alert("Transporter name is required");
       return;
@@ -389,7 +449,10 @@ export default function OrderDetailPage({
     try {
       const res = await fetch(`/api/orders/${orderId}/shipments`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-idempotency-key": crypto.randomUUID(),
+        },
         body: JSON.stringify({
           items: itemsToDispatch,
           transporter: shipTransporter.trim(),
@@ -402,11 +465,13 @@ export default function OrderDetailPage({
           ewayBillNo: shipEwayBill.trim() || undefined,
           freightAmount: Number(shipFreightAmount) || 0,
           notes: shipNotes.trim() || undefined,
+          overrideReason: shipOverrideReason.trim() || undefined,
         }),
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        throw new Error(json.error || "Dispatch creation failed");
+        const errMsg = typeof json.error === "string" ? json.error : json.error?.message;
+        throw new Error(errMsg || "Dispatch creation failed");
       }
       setShowShipModal(false);
       setDispatchItemQtys({});
@@ -420,12 +485,123 @@ export default function OrderDetailPage({
       setShipEwayBill("");
       setShipFreightAmount("0");
       setShipNotes("");
+      setShipOverrideReason("");
       await fetchOrderData();
       alert("Dispatch Challan created successfully!");
     } catch (err: unknown) {
       alert(err instanceof Error ? err.message : "Failed to create dispatch");
     } finally {
       setSubmittingShipment(false);
+    }
+  };
+
+  const handleMarkShipmentDelivered = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!deliverModalShipment || markingDelivered) return;
+    setMarkingDelivered(true);
+    try {
+      const res = await fetch(
+        `/api/orders/${orderId}/shipments/${deliverModalShipment.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            status: "DELIVERED",
+            deliveredDate: deliverModalDate || undefined,
+            receivedBy: deliverModalReceivedBy.trim() || undefined,
+            notes: deliverModalNotes.trim() || undefined,
+          }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const errMsg = typeof json.error === "string" ? json.error : json.error?.message;
+        throw new Error(errMsg || "Failed to mark shipment delivered");
+      }
+      setDeliverModalShipment(null);
+      setDeliverModalDate("");
+      setDeliverModalReceivedBy("");
+      setDeliverModalNotes("");
+      await fetchOrderData();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Failed to update shipment");
+    } finally {
+      setMarkingDelivered(false);
+    }
+  };
+
+  const openEditOrderModal = () => {
+    if (!order) return;
+    setEditOrderError(null);
+    setEditReason("");
+    setEditItems(
+      order.items.map((it) => ({
+        productId: it.productId,
+        description: it.description,
+        size: it.size || "",
+        hsn: it.hsn || "7308",
+        qty: String(it.qty),
+        unit: it.unit || "NOS",
+        rate: String(it.rate),
+      }))
+    );
+    setEditDiscountPercent(String(order.discountPercent || 0));
+    setEditGstPercent(String(order.gstPercent || 18));
+    setEditFreight(String(order.freight || 0));
+    setEditTerms(order.terms || "");
+    setShowEditOrderModal(true);
+  };
+
+  const handleSaveOrderEdits = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!order || savingOrderEdits) return;
+
+    const requiresReason = order.stage !== "QUOTATION" || Boolean(order.invoiceLocked);
+    if (requiresReason && !editReason.trim()) {
+      setEditOrderError("A written audit reason is required to modify post-quotation or locked invoice details.");
+      return;
+    }
+
+    if (editItems.length === 0 || editItems.some((it) => !it.description.trim() || Number(it.qty) <= 0)) {
+      setEditOrderError("Every item needs a description and quantity > 0.");
+      return;
+    }
+
+    setSavingOrderEdits(true);
+    setEditOrderError(null);
+    try {
+      const res = await fetch(`/api/orders/${orderId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          version: order.version,
+          items: editItems.map((it) => ({
+            productId: it.productId || undefined,
+            description: it.description.trim(),
+            size: it.size.trim(),
+            hsn: it.hsn.trim() || "7308",
+            qty: Number(it.qty),
+            unit: it.unit.trim() || "NOS",
+            rate: Number(it.rate) || 0,
+          })),
+          discountPercent: Number(editDiscountPercent) || 0,
+          gstPercent: Number(editGstPercent) || 18,
+          freight: Number(editFreight) || 0,
+          terms: editTerms,
+          editReason: editReason.trim() || undefined,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = typeof json.error === "string" ? json.error : json.error?.message;
+        throw new Error(msg || "Failed to update order items");
+      }
+      setShowEditOrderModal(false);
+      await fetchOrderData();
+    } catch (err: unknown) {
+      setEditOrderError(err instanceof Error ? err.message : "Failed to save changes");
+    } finally {
+      setSavingOrderEdits(false);
     }
   };
 
@@ -630,9 +806,27 @@ export default function OrderDetailPage({
                 <span className="font-mono text-xl font-extrabold text-blue-600">
                   {order.quotationNo}
                 </span>
+                {order.invoiceNo && (
+                  <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    {order.invoiceNo} {order.invoiceLocked ? "🔒" : ""}
+                  </span>
+                )}
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-blue-100 text-blue-800">
                   {order.stage}
                 </span>
+                {order.paymentStatus && (
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase ${
+                      order.paymentStatus === "PAID"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : order.paymentStatus === "PARTIAL"
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-rose-100 text-rose-700"
+                    }`}
+                  >
+                    {order.paymentStatus}
+                  </span>
+                )}
                 {order.owner && (
                   <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
                     <ShieldCheck className="w-3.5 h-3.5 text-slate-500" />
@@ -756,8 +950,20 @@ export default function OrderDetailPage({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-100 transition shadow-sm"
             >
               <FileDown className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Invoice PDF</span>
+              <span>{order.invoiceNo ? `Invoice (${order.invoiceNo})` : "Proforma Invoice"}</span>
             </a>
+
+            {!order.invoiceLocked && order.status === "OPEN" && (
+              <button
+                type="button"
+                onClick={handleIssueInvoice}
+                disabled={issuingInvoice}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-sm disabled:opacity-60"
+              >
+                {issuingInvoice ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileSpreadsheet className="w-3.5 h-3.5" />}
+                <span>Issue &amp; Lock Invoice</span>
+              </button>
+            )}
 
             <a
               href={`/api/orders/${order.id}/pdf/challan`}
@@ -799,7 +1005,7 @@ export default function OrderDetailPage({
                 )},%20track%20the%20live%20status%20of%20your%20order%20(${order.quotationNo})%20here:%20${encodeURIComponent(
                   typeof window !== "undefined"
                     ? `${window.location.origin}/track/${order.publicToken}`
-                    : `https://ordertracking.vercel.app/track/${order.publicToken}`
+                    : `/track/${order.publicToken}`
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -809,6 +1015,20 @@ export default function OrderDetailPage({
                 <span>WhatsApp Share</span>
               </a>
             )}
+
+            <button
+              type="button"
+              onClick={() => handleToggleTracking("toggle")}
+              disabled={updatingToken}
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition ${
+                order.publicEnabled !== false
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+                  : "bg-red-50 border-red-200 text-red-700 hover:bg-red-100"
+              }`}
+              title="Enable or revoke customer tracking access"
+            >
+              {order.publicEnabled !== false ? "Tracking: ON" : "Tracking: Revoked"}
+            </button>
 
             <button
               onClick={() => handleToggleTracking("regenerate")}
@@ -828,6 +1048,7 @@ export default function OrderDetailPage({
         currentStage={order.stage}
         status={order.status}
         isAdmin={isAdmin}
+        version={order.version}
         onStageUpdated={fetchOrderData}
         onOpenPaymentModal={() => setShowPaymentModal(true)}
       />
@@ -934,6 +1155,26 @@ export default function OrderDetailPage({
       {/* Tab 1: Items & Totals */}
       {activeTab === "items" && (
         <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-6">
+          {order.status === "OPEN" && ((order.stage === "QUOTATION" && !order.invoiceLocked) || isAdmin) && (
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <p className="text-xs text-slate-500">
+                {order.invoiceLocked
+                  ? "Issued invoice is locked. Admin may modify with a logged reason."
+                  : order.stage !== "QUOTATION"
+                  ? "Order is past Quotation stage. Admin may adjust items with a reason."
+                  : "Quotation items and pricing are editable prior to advance/locking."}
+              </p>
+              <button
+                type="button"
+                onClick={openEditOrderModal}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs font-bold transition"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>{order.invoiceLocked ? "Admin Edit Locked Invoice" : "Edit Items & Pricing"}</span>
+              </button>
+            </div>
+          )}
+
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-slate-600">
               <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500 border-b border-slate-200">
@@ -1110,6 +1351,18 @@ export default function OrderDetailPage({
               </table>
             </div>
           )}
+
+          <div className="pt-4 border-t border-slate-100">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-3">
+              Payment Proof / UTR Screenshots
+            </h4>
+            <PhotoUploader
+              orderId={order.id}
+              stage="ADVANCE"
+              kind="PAYMENT_PROOF"
+              onUploadSuccess={fetchOrderData}
+            />
+          </div>
         </div>
       )}
 
@@ -1210,20 +1463,39 @@ export default function OrderDetailPage({
                 <tbody className="divide-y divide-slate-100">
                   {order.items.map((it, idx) => {
                     const produced = it.producedQty || 0;
-                    const ready = it.readyQty || Math.max(0, produced - (it.dispatchedQty || 0));
+                    const ready = it.readyQty ?? Math.max(0, produced - (it.dispatchedQty || 0));
+                    const pct = it.qty > 0 ? Math.min(100, Math.round((produced / it.qty) * 100)) : 0;
                     const isFull = produced >= it.qty;
+                    const statusLabel =
+                      it.itemStatus === "DISPATCHED"
+                        ? "Dispatched"
+                        : it.itemStatus === "PARTLY_DISPATCHED"
+                        ? "Partly Dispatched"
+                        : isFull
+                        ? "Ready 100%"
+                        : produced > 0
+                        ? `In production ${pct}%`
+                        : "Not Started";
 
                     return (
                       <tr key={it._id || idx} className="hover:bg-slate-50">
-                        <td className="px-3 py-2.5 font-semibold text-slate-900">
-                          {it.description}
+                        <td className="px-3 py-2.5">
+                          <p className="font-semibold text-slate-900">{it.description}</p>
+                          <div className="w-32 h-1.5 bg-slate-200 rounded-full overflow-hidden mt-1">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                isFull ? "bg-emerald-500" : produced > 0 ? "bg-blue-500" : "bg-slate-300"
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
                         </td>
                         <td className="px-3 py-2.5 text-slate-500">{it.size || "—"}</td>
                         <td className="px-3 py-2.5 text-right font-mono font-medium">
                           {it.qty} {it.unit}
                         </td>
                         <td className="px-3 py-2.5 text-right font-mono font-bold text-blue-600">
-                          {produced} {it.unit}
+                          {produced} {it.unit} ({pct}%)
                         </td>
                         <td className="px-3 py-2.5 text-right font-mono font-bold text-emerald-600">
                           {ready} {it.unit}
@@ -1236,7 +1508,7 @@ export default function OrderDetailPage({
                               ? "bg-blue-100 text-blue-800"
                               : "bg-slate-100 text-slate-600"
                           }`}>
-                            {it.itemStatus || (isFull ? "READY" : produced > 0 ? "IN_PRODUCTION" : "NOT_STARTED")}
+                            {statusLabel}
                           </span>
                         </td>
                         <td className="px-3 py-2.5 text-center">
@@ -1363,16 +1635,50 @@ export default function OrderDetailPage({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <a
                         href={`/api/orders/${order.id}/pdf/challan?shipmentId=${s.id}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs shadow-sm transition"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs shadow-sm transition"
                       >
                         <FileDown className="w-4 h-4 text-purple-600" />
-                        <span>Download Challan PDF</span>
+                        <span>Challan PDF</span>
                       </a>
+
+                      <a
+                        href={`/api/orders/${order.id}/pdf/invoice?shipmentId=${s.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs shadow-sm transition"
+                      >
+                        <FileDown className="w-4 h-4 text-emerald-600" />
+                        <span>Invoice PDF</span>
+                      </a>
+
+                      {s.status !== "DELIVERED" ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeliverModalShipment(s);
+                            setDeliverModalDate(new Date().toISOString().split("T")[0]);
+                            setDeliverModalReceivedBy("");
+                            setDeliverModalNotes("");
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm transition"
+                        >
+                          <CheckCircle className="w-4 h-4" />
+                          <span>Mark Delivered</span>
+                        </button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold text-[11px]">
+                          <CheckCircle className="w-3.5 h-3.5" />
+                          <span>
+                            Delivered {s.deliveredDate ? formatDateIST(s.deliveredDate) : ""}
+                            {s.receivedBy ? ` • ${s.receivedBy}` : ""}
+                          </span>
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -2020,6 +2326,21 @@ export default function OrderDetailPage({
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   />
                 </div>
+
+                {isAdmin && (
+                  <div>
+                    <label className="block font-semibold text-amber-800 mb-1">
+                      Admin Override Reason (only if overriding low stock / pending production)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Optional written reason for admin override"
+                      value={shipOverrideReason}
+                      onChange={(e) => setShipOverrideReason(e.target.value)}
+                      className="w-full px-3 py-2 border border-amber-300 bg-amber-50/40 rounded-lg"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="pt-4 flex items-center justify-end gap-2 border-t border-slate-100">
@@ -2053,6 +2374,297 @@ export default function OrderDetailPage({
         onClose={() => setShowPaymentModal(false)}
         onPaymentRecorded={fetchOrderData}
       />
+
+      {/* Modal 3: Mark Shipment Delivered (POD) */}
+      {deliverModalShipment && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <CheckCircle className="w-5 h-5 text-emerald-600" />
+                <span>Mark Shipment Delivered ({deliverModalShipment.challanNo || deliverModalShipment.shipmentNo})</span>
+              </h2>
+              <button
+                onClick={() => setDeliverModalShipment(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleMarkShipmentDelivered} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Delivered Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={deliverModalDate}
+                    onChange={(e) => setDeliverModalDate(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Received By</label>
+                  <input
+                    type="text"
+                    placeholder="Site supervisor / receiver name"
+                    value={deliverModalReceivedBy}
+                    onChange={(e) => setDeliverModalReceivedBy(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Delivery / POD Notes</label>
+                <input
+                  type="text"
+                  placeholder="Condition, shortage, or unloading note"
+                  value={deliverModalNotes}
+                  onChange={(e) => setDeliverModalNotes(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div className="pt-2 border-t border-slate-100">
+                <p className="font-semibold text-slate-700 mb-2">Upload Proof of Delivery (POD) Photo</p>
+                <PhotoUploader
+                  orderId={order.id}
+                  stage="DELIVERED"
+                  kind="POD"
+                  onUploadSuccess={fetchOrderData}
+                />
+              </div>
+
+              <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setDeliverModalShipment(null)}
+                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={markingDelivered}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5 shadow"
+                >
+                  {markingDelivered && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Confirm Shipment Delivered</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal 4: Edit Order Items / Admin Locked Invoice Edit */}
+      {showEditOrderModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Edit3 className="w-5 h-5 text-blue-600" />
+                <span>
+                  {order.invoiceLocked
+                    ? `Admin Edit Locked Invoice (${order.invoiceNo || order.quotationNo})`
+                    : `Edit Quotation Items (${order.quotationNo})`}
+                </span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowEditOrderModal(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {editOrderError && (
+              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-semibold">
+                {editOrderError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveOrderEdits} className="space-y-4 text-xs">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="font-bold text-slate-800">Line Items *</label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditItems((prev) => [
+                        ...prev,
+                        { description: "", size: "", hsn: "7308", qty: "1", unit: "NOS", rate: "0" },
+                      ])
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold hover:bg-blue-100"
+                  >
+                    + Add Line Item
+                  </button>
+                </div>
+
+                {editItems.map((it, idx) => (
+                  <div key={idx} className="grid grid-cols-2 sm:grid-cols-12 gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Description"
+                      value={it.description}
+                      onChange={(e) =>
+                        setEditItems((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, description: e.target.value } : r))
+                        )
+                      }
+                      className="col-span-2 sm:col-span-4 px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Size"
+                      value={it.size}
+                      onChange={(e) =>
+                        setEditItems((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, size: e.target.value } : r))
+                        )
+                      }
+                      className="sm:col-span-2 px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white"
+                    />
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="any"
+                      required
+                      placeholder="Qty"
+                      value={it.qty}
+                      onChange={(e) =>
+                        setEditItems((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, qty: e.target.value } : r))
+                        )
+                      }
+                      className="sm:col-span-2 px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-mono"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Unit"
+                      value={it.unit}
+                      onChange={(e) =>
+                        setEditItems((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, unit: e.target.value } : r))
+                        )
+                      }
+                      className="sm:col-span-1 px-2 py-1.5 border border-slate-300 rounded-lg bg-white uppercase text-center"
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required
+                      placeholder="Rate"
+                      value={it.rate}
+                      onChange={(e) =>
+                        setEditItems((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, rate: e.target.value } : r))
+                        )
+                      }
+                      className="sm:col-span-2 px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-mono"
+                    />
+                    <button
+                      type="button"
+                      disabled={editItems.length <= 1}
+                      onClick={() => setEditItems((prev) => prev.filter((_, i) => i !== idx))}
+                      className="sm:col-span-1 p-1.5 text-red-500 hover:bg-red-100 rounded-lg disabled:opacity-40 flex items-center justify-center"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Discount (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    value={editDiscountPercent}
+                    onChange={(e) => setEditDiscountPercent(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">GST (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="28"
+                    value={editGstPercent}
+                    onChange={(e) => setEditGstPercent(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Freight (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={editFreight}
+                    onChange={(e) => setEditFreight(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Terms &amp; Conditions</label>
+                <textarea
+                  rows={2}
+                  value={editTerms}
+                  onChange={(e) => setEditTerms(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              {(order.stage !== "QUOTATION" || order.invoiceLocked) && (
+                <div>
+                  <label className="block font-semibold text-amber-800 mb-1">
+                    Written Audit Reason (Required) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Reason for editing post-quotation or locked invoice"
+                    value={editReason}
+                    onChange={(e) => setEditReason(e.target.value)}
+                    className="w-full px-3 py-2 border border-amber-400 bg-amber-50/40 rounded-lg"
+                  />
+                </div>
+              )}
+
+              <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowEditOrderModal(false)}
+                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingOrderEdits}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center gap-1.5 shadow"
+                >
+                  {savingOrderEdits && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Save &amp; Recompute Totals</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

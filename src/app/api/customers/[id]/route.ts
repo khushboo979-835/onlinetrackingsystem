@@ -105,21 +105,37 @@ export async function GET(req: NextRequest, props: RouteParams) {
       ? Math.max(0, Math.floor((now - oldestDueTimestamp) / (1000 * 60 * 60 * 24)))
       : 0;
 
-    // Items Summary Aggregation
-    const itemMap = new Map<string, { description: string; size: string; unit: string; orderedQty: number }>();
+    // Items Summary Aggregation (ordered / produced / dispatched)
+    const itemMap = new Map<
+      string,
+      {
+        description: string;
+        size: string;
+        unit: string;
+        orderedQty: number;
+        producedQty: number;
+        dispatchedQty: number;
+      }
+    >();
     orders.forEach((o) => {
       if (o.status === "CANCELLED" || o.status === "LOST") return;
       o.items?.forEach((it) => {
-        const key = `${it.description.trim()}__${it.size?.trim() || ""}`;
+        const key = `${it.description.trim()}__${it.size?.trim() || ""}__${it.unit || "NOS"}`;
         const existing = itemMap.get(key);
+        const produced = it.producedQty || 0;
+        const dispatched = it.dispatchedQty || 0;
         if (existing) {
           existing.orderedQty += it.qty;
+          existing.producedQty += produced;
+          existing.dispatchedQty += dispatched;
         } else {
           itemMap.set(key, {
             description: it.description,
             size: it.size || "",
             unit: it.unit || "NOS",
             orderedQty: it.qty,
+            producedQty: produced,
+            dispatchedQty: dispatched,
           });
         }
       });

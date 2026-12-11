@@ -1,9 +1,13 @@
+import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { connectDB } from "@/lib/db";
 import { Order } from "@/models/Order";
 import { Attachment } from "@/models/Attachment";
 import { Shipment } from "@/models/Shipment";
 import { getCompanyConfig } from "@/lib/pdf/companyConfig";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
 import { formatDateIST } from "@/lib/totals";
+import TrackAutoRefresh from "@/components/TrackAutoRefresh";
 import Image from "next/image";
 import { 
   Building2, 
@@ -12,11 +16,18 @@ import {
   Package, 
   MapPin, 
   Phone, 
-  AlertTriangle,
-  Share2
+  AlertTriangle
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Live Order Tracking",
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 interface TrackPageProps {
   params: Promise<{ token: string }>;
@@ -32,10 +43,23 @@ const STAGES = [
 
 export default async function PublicTrackingPage({ params }: TrackPageProps) {
   const { token } = await params;
+  const reqHeaders = await headers();
+  const ip = getClientIp(reqHeaders);
+  const rate = checkRateLimit(`track_page:${ip}`, 60, 60_000);
+
   await connectDB();
   const company = await getCompanyConfig();
 
-  if (!token || token.length < 16) {
+  if (!rate.allowed) {
+    return (
+      <TrackingError
+        message="Too many requests. Please wait a minute and refresh."
+        company={company}
+      />
+    );
+  }
+
+  if (!token || token.length < 32) {
     return <TrackingError message="Invalid tracking token" company={company} />;
   }
 
@@ -81,9 +105,21 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
       <header className="bg-slate-900 text-white py-5 px-4 shadow-md">
         <div className="max-w-3xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-blue-600 rounded-xl text-white">
-              <Building2 className="w-6 h-6" />
-            </div>
+            {company.logoUrl ? (
+              <div className="relative w-10 h-10 bg-white rounded-xl overflow-hidden flex-shrink-0 p-1">
+                <Image
+                  src={company.logoUrl}
+                  alt={company.name || "Company Logo"}
+                  fill
+                  className="object-contain"
+                  sizes="40px"
+                />
+              </div>
+            ) : (
+              <div className="p-2 bg-blue-600 rounded-xl text-white">
+                <Building2 className="w-6 h-6" />
+              </div>
+            )}
             <div>
               <h1 className="text-base font-bold tracking-wide">{company.name}</h1>
               <p className="text-xs text-slate-400">Customer Live Order Tracking</p>
@@ -122,17 +158,7 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
             </div>
 
             <div className="flex flex-col sm:items-end justify-between gap-2 text-xs text-slate-500">
-              <a
-                href={`https://wa.me/?text=${encodeURIComponent(
-                  `Hello! Here is the live tracking link for your order ${order.quotationNo}: https://ordertracking.vercel.app/track/${token}`
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition w-fit"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                <span>Share on WhatsApp</span>
-              </a>
+              <TrackAutoRefresh quotationNo={order.quotationNo} />
 
               <div>
                 <span className="block text-slate-400">Order Date:</span>
@@ -263,15 +289,19 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
                 <tr>
                   <th className="px-3 py-2.5">Item Description</th>
                   <th className="px-3 py-2.5">Size</th>
-                  <th className="px-3 py-2.5 text-right">Ordered Qty</th>
+                  <th className="px-3 py-2.5 text-right">Ordered</th>
+                  <th className="px-3 py-2.5 text-right">Ready</th>
                   <th className="px-3 py-2.5 text-right">Dispatched</th>
                   <th className="px-3 py-2.5 text-center">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {order.items.map((it, idx) => {
+                  const produced = it.producedQty || 0;
                   const dispatched = it.dispatchedQty || 0;
+                  const ready = Math.max(0, Math.round((produced - dispatched) * 100) / 100);
                   const isFullyDispatched = dispatched >= it.qty;
+                  const prodPct = it.qty > 0 ? Math.min(100, Math.round((produced / it.qty) * 100)) : 0;
 
                   return (
                     <tr key={idx} className="hover:bg-slate-50/50">
@@ -284,6 +314,9 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
                       <td className="px-3 py-2.5 text-right font-mono font-medium">
                         {it.qty} {it.unit}
                       </td>
+                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-emerald-700">
+                        {ready} {it.unit}
+                      </td>
                       <td className="px-3 py-2.5 text-right font-mono font-bold text-blue-600">
                         {dispatched} {it.unit}
                       </td>
@@ -293,13 +326,21 @@ export default async function PublicTrackingPage({ params }: TrackPageProps) {
                             ? "bg-emerald-100 text-emerald-800"
                             : dispatched > 0
                             ? "bg-amber-100 text-amber-800"
+                            : ready >= it.qty
+                            ? "bg-emerald-50 text-emerald-700"
+                            : produced > 0
+                            ? "bg-blue-100 text-blue-800"
                             : "bg-slate-100 text-slate-600"
                         }`}>
                           {isFullyDispatched
                             ? "Dispatched ✓"
                             : dispatched > 0
                             ? "Partial Dispatch"
-                            : "In Factory"}
+                            : produced >= it.qty
+                            ? "Ready"
+                            : produced > 0
+                            ? `In production ${prodPct}%`
+                            : "Queued"}
                         </span>
                       </td>
                     </tr>

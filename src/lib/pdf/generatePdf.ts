@@ -1,4 +1,4 @@
-import { renderToBuffer } from "@react-pdf/renderer";
+import { renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 import React from "react";
 import { OrderPdfDocument, PdfDocumentType } from "./DocumentTemplate";
 import { CompanyConfig, formatCompanyConfig } from "./companyConfig";
@@ -62,9 +62,8 @@ export async function generateOrderPdf(options: GeneratePdfOptions): Promise<Buf
     order: options.order,
     customer: options.customer,
     company,
-  });
+  }) as React.ReactElement<DocumentProps>;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const buffer = await renderToBuffer(element as any);
+  const buffer = await renderToBuffer(element);
   return Buffer.from(buffer);
 }

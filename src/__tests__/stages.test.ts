@@ -33,6 +33,30 @@ describe("Stage Transition Rules Engine", () => {
     expect(result.valid).toBe(true);
   });
 
+  it("blocks moving to MANUFACTURING when zero advance payment is recorded for staff, but allows Admin with override reason", () => {
+    const orderInAdvance = {
+      ...baseOrder,
+      stage: "ADVANCE",
+    } as unknown as IOrder;
+
+    const blocked = validateStageTransition("MANUFACTURING", orderInAdvance, [], "staff");
+    expect(blocked.valid).toBe(false);
+    expect(blocked.message).toContain("Advance Payment is required");
+
+    const adminWithoutReason = validateStageTransition("MANUFACTURING", orderInAdvance, [], "admin");
+    expect(adminWithoutReason.valid).toBe(false);
+
+    const adminWithReason = validateStageTransition(
+      "MANUFACTURING",
+      orderInAdvance,
+      [],
+      "admin",
+      "Approved credit terms for repeat client"
+    );
+    expect(adminWithReason.valid).toBe(true);
+    expect(adminWithReason.warning).toContain("Admin override without advance payment");
+  });
+
   it("should warn if moving to MANUFACTURING when advance is less than required percent", () => {
     const orderInAdvance = {
       ...baseOrder,

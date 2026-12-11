@@ -11,18 +11,23 @@ import {
   ChevronRight, 
   Clock, 
   AlertTriangle,
-  Download
+  Download,
+  Camera
 } from "lucide-react";
 import { formatINR, formatDateIST } from "@/lib/totals";
 
 interface OrderListItem {
   id: string;
   quotationNo: string;
+  invoiceNo?: string | null;
   quotationDate: string;
   customer: { id: string; name: string; phone: string; city: string } | null;
   owner: { id: string; name: string } | null;
   subtotal: number;
   grandTotal: number;
+  totalPaid?: number;
+  balance?: number;
+  paymentStatus?: "PENDING" | "PARTIAL" | "PAID";
   stage: string;
   status: string;
   itemCount: number;
@@ -49,21 +54,31 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [selectedStage, setSelectedStage] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("OPEN");
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState("ALL");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [search, setSearch] = useState("");
   const [staffList, setStaffList] = useState<StaffOption[]>([]);
   const [selectedStaff, setSelectedStaff] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
 
+  const buildFilterQuery = useCallback(() => {
+    const params = new URLSearchParams();
+    if (selectedStage !== "ALL") params.set("stage", selectedStage);
+    if (statusFilter !== "ALL") params.set("status", statusFilter);
+    if (paymentStatusFilter !== "ALL") params.set("paymentStatus", paymentStatusFilter);
+    if (fromDate) params.set("fromDate", fromDate);
+    if (toDate) params.set("toDate", toDate);
+    if (search.trim()) params.set("search", search.trim());
+    if (selectedStaff) params.set("ownerId", selectedStaff);
+    return params.toString();
+  }, [selectedStage, statusFilter, paymentStatusFilter, fromDate, toDate, search, selectedStaff]);
+
   const fetchOrders = useCallback(async () => {
     try {
       setLoading(true);
-      const params = new URLSearchParams();
-      if (selectedStage !== "ALL") params.set("stage", selectedStage);
-      if (statusFilter !== "ALL") params.set("status", statusFilter);
-      if (search.trim()) params.set("search", search.trim());
-      if (selectedStaff) params.set("ownerId", selectedStaff);
-
-      const res = await fetch(`/api/orders?${params.toString()}`);
+      const qs = buildFilterQuery();
+      const res = await fetch(`/api/orders?${qs}`);
       const json = await res.json();
       if (json.ok) {
         setOrders(json.data.orders);
@@ -73,7 +88,7 @@ export default function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedStage, statusFilter, search, selectedStaff]);
+  }, [buildFilterQuery]);
 
   useEffect(() => {
     fetch("/api/admin/users")
@@ -121,9 +136,16 @@ export default function OrdersPage() {
             Manufacturing pipeline: Quotations, advance payments, production, and delivery tracking.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/orders/scan"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs shadow-sm transition"
+          >
+            <Camera className="w-4 h-4" />
+            <span>Scan PO / Doc</span>
+          </Link>
           <a
-            href={`/api/orders/export?stage=${selectedStage}&status=${statusFilter}`}
+            href={`/api/orders/export?${buildFilterQuery()}`}
             download
             className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs shadow-sm transition"
           >
@@ -170,7 +192,7 @@ export default function OrdersPage() {
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full md:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -181,6 +203,32 @@ export default function OrdersPage() {
             <option value="CANCELLED">Status: Cancelled</option>
             <option value="LOST">Status: Lost Deals</option>
           </select>
+
+          <select
+            value={paymentStatusFilter}
+            onChange={(e) => setPaymentStatusFilter(e.target.value)}
+            className="px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+          >
+            <option value="ALL">Payment: All</option>
+            <option value="PENDING">Payment: Pending</option>
+            <option value="PARTIAL">Payment: Partial</option>
+            <option value="PAID">Payment: Paid</option>
+          </select>
+
+          <input
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            aria-label="From quotation date"
+            className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+          />
+          <input
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            aria-label="To quotation date"
+            className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+          />
 
           {isAdmin && (
             <select
@@ -275,9 +323,24 @@ export default function OrdersPage() {
                       <span className="font-bold text-slate-900 block">
                         {formatINR(o.grandTotal)}
                       </span>
-                      <span className="text-[11px] text-slate-400 block">
-                        {o.itemCount} items
-                      </span>
+                      <div className="flex items-center gap-1.5 mt-0.5">
+                        <span className="text-[11px] text-slate-400">
+                          {o.itemCount} items
+                        </span>
+                        {o.paymentStatus && (
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                              o.paymentStatus === "PAID"
+                                ? "bg-emerald-100 text-emerald-700"
+                                : o.paymentStatus === "PARTIAL"
+                                ? "bg-amber-100 text-amber-800"
+                                : "bg-rose-50 text-rose-600"
+                            }`}
+                          >
+                            {o.paymentStatus}
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     <td className="px-5 py-4">

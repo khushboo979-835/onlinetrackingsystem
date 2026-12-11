@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { Order, OrderStage } from "@/models/Order";
 import { Payment } from "@/models/Payment";
+import { Shipment } from "@/models/Shipment";
 import { Activity } from "@/models/Activity";
 import { getSessionUser, unauthorizedResponse, notFoundResponse, badRequestResponse } from "@/lib/session";
 import { ownerScope } from "@/lib/scope";
-import { validateStageTransition } from "@/lib/stages";
+import { validateStageTransition, recomputeOrderStageFromDelivery } from "@/lib/stages";
 import mongoose from "mongoose";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
     }
 
     const body = await req.json();
-    const { targetStage, status, cancelReason, reverseReason, manufacturing, shipping, delivery, version } = body;
+    const { targetStage, status, cancelReason, reverseReason, overrideReason, manufacturing, shipping, delivery, version } = body;
 
     await connectDB();
 
@@ -150,11 +151,25 @@ export async function POST(req: NextRequest, props: RouteParams) {
       targetStage as OrderStage,
       order,
       payments,
-      user.role as "admin" | "staff"
+      user.role as "admin" | "staff",
+      overrideReason || reverseReason
     );
 
     if (!validation.valid) {
       return badRequestResponse(validation.message || "Stage transition is not allowed.");
+    }
+
+    if (targetStage === "DELIVERED") {
+      const shipments = await Shipment.find({ orderId: order._id }).select("status").lean();
+      const computedStage = recomputeOrderStageFromDelivery(order.items, shipments, order.stage);
+      const isFullyDelivered =
+        shipments.length > 0 && computedStage === "DELIVERED";
+
+      if (!isFullyDelivered && !(user.role === "admin" && overrideReason?.trim())) {
+        return badRequestResponse(
+          "Order can move to DELIVERED only when ALL items are dispatched and ALL shipments are marked DELIVERED (or Admin override with reason)."
+        );
+      }
     }
 
     // Apply stage change

@@ -138,6 +138,28 @@ describe("Order Stage Restrictions for Editing Items", () => {
     expect(checkAdmin.allowed).toBe(true);
     expect(checkAdmin.requiresLog).toBe(true);
   });
+
+  it("enforces invoice lock immutability for staff and requires reason for admin edit", () => {
+    const canEditLockedInvoice = (
+      role: "admin" | "staff",
+      invoiceLocked: boolean,
+      editReason?: string
+    ) => {
+      if (!invoiceLocked) return { allowed: true };
+      if (role !== "admin") return { allowed: false, message: "Issued invoice is locked." };
+      if (!editReason?.trim()) {
+        return { allowed: false, message: "A written edit reason is required to modify a locked invoice." };
+      }
+      return { allowed: true, logAction: "INVOICE_EDITED_BY_ADMIN" };
+    };
+
+    expect(canEditLockedInvoice("staff", true).allowed).toBe(false);
+    expect(canEditLockedInvoice("admin", true, "").allowed).toBe(false);
+    expect(canEditLockedInvoice("admin", true, "GST rate correction")).toEqual({
+      allowed: true,
+      logAction: "INVOICE_EDITED_BY_ADMIN",
+    });
+  });
 });
 
 describe("Order Data Wall Scope Protection", () => {
@@ -162,5 +184,35 @@ describe("Order Data Wall Scope Protection", () => {
     expect(orderQuery).toEqual({
       _id: "order_123",
     });
+  });
+
+  it("executes real getNextQuotationNo & getNextInvoiceNo under 20 parallel calls cleanly", async () => {
+    const { vi } = await import("vitest");
+    const dbMod = await import("@/lib/db");
+    const countersMod = await import("@/lib/counters");
+    const { Counter } = await import("@/models/Counter");
+
+    vi.spyOn(dbMod, "connectDB").mockResolvedValue({} as never);
+    const seqStore: Record<string, number> = {};
+    vi.spyOn(Counter, "findOneAndUpdate").mockImplementation(
+      ((filter: { key: string }) => {
+        const key = filter.key;
+        seqStore[key] = (seqStore[key] || 0) + 1;
+        return Promise.resolve({ key, seq: seqStore[key] });
+      }) as unknown as typeof Counter.findOneAndUpdate
+    );
+
+    const qtNos = await Promise.all(
+      Array.from({ length: 20 }, () => countersMod.getNextQuotationNo("QT"))
+    );
+    const invNos = await Promise.all(
+      Array.from({ length: 20 }, () => countersMod.getNextInvoiceNo("INV"))
+    );
+
+    expect(new Set(qtNos).size).toBe(20);
+    expect(new Set(invNos).size).toBe(20);
+    expect(qtNos[0]).toMatch(/^QT\/\d{4}\/\d{4}$/);
+    expect(invNos[0]).toMatch(/^INV\/\d{4}\/\d{4}$/);
+    vi.restoreAllMocks();
   });
 });

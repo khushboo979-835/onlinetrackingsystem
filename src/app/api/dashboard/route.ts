@@ -6,11 +6,13 @@ import "@/models/Customer";
 import "@/models/User";
 import { getSessionUser, unauthorizedResponse } from "@/lib/session";
 import { ownerScope } from "@/lib/scope";
+import { getProductsStockSummary } from "@/lib/stock";
+import { getIstDayBounds } from "@/lib/totals";
 import mongoose from "mongoose";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/dashboard - Metrics cards + 10 recent orders
+// GET /api/dashboard - Metrics cards, stuck orders (>7d), low stock & 10 recent orders
 export async function GET(req: NextRequest) {
   try {
     const user = await getSessionUser();
@@ -31,16 +33,22 @@ export async function GET(req: NextRequest) {
 
     const openFilter = { ...baseFilter, status: "OPEN" };
 
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+    const nowMs = Date.now();
+    const { start: todayStart, end: todayEnd } = getIstDayBounds();
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
 
     const [
       allOpenOrders,
       stageCountsAgg,
       recentOrders,
+      lowStockProducts,
     ] = await Promise.all([
-      Order.find(openFilter, "stage grandTotal advanceRequiredPercent nextFollowUpDate manufacturing").lean(),
+      Order.find(
+        openFilter,
+        "quotationNo customerId stage grandTotal advanceRequiredPercent nextFollowUpDate manufacturing items stageDates createdAt updatedAt"
+      )
+        .populate("customerId", "name")
+        .lean(),
       Order.aggregate([
         { $match: openFilter },
         { $group: { _id: "$stage", count: { $sum: 1 }, totalVal: { $sum: "$grandTotal" } } },
@@ -51,6 +59,7 @@ export async function GET(req: NextRequest) {
         .sort({ updatedAt: -1 })
         .limit(10)
         .lean(),
+      getProductsStockSummary({ lowStockOnly: true, activeOnly: true }),
     ]);
 
     // Stage counts map
@@ -68,10 +77,17 @@ export async function GET(req: NextRequest) {
       }
     });
 
-    // Compute Follow-up counts
+    // Compute Follow-up counts, ready-to-dispatch, and orders stuck in a stage > 7 days
     let todayFollowUpsCount = 0;
     let lateFollowUpsCount = 0;
     let readyToShipCount = 0;
+    const stuckOrders: Array<{
+      id: string;
+      quotationNo: string;
+      partyName: string;
+      stage: string;
+      daysInStage: number;
+    }> = [];
 
     allOpenOrders.forEach((o) => {
       if (o.nextFollowUpDate) {
@@ -80,17 +96,44 @@ export async function GET(req: NextRequest) {
         else if (nextD <= todayEnd) todayFollowUpsCount++;
       }
 
-      if (o.stage === "MANUFACTURING" && (o.manufacturing?.progressPercent || 0) === 100) {
+      const hasReadyItems =
+        Array.isArray(o.items) &&
+        o.items.some((it) => Math.max(0, (it.producedQty || 0) - (it.dispatchedQty || 0)) > 0);
+
+      if (
+        (o.stage === "MANUFACTURING" && (o.manufacturing?.progressPercent || 0) === 100) ||
+        (o.stage !== "DELIVERED" && hasReadyItems)
+      ) {
         readyToShipCount++;
+      }
+
+      if (o.stage !== "DELIVERED") {
+        const stageKey = o.stage.toLowerCase() as keyof typeof o.stageDates;
+        const stageStartedAt = o.stageDates?.[stageKey] || o.createdAt || o.updatedAt;
+        const daysInStage = Math.floor((nowMs - new Date(stageStartedAt).getTime()) / (1000 * 60 * 60 * 24));
+        if (nowMs - new Date(stageStartedAt).getTime() > sevenDaysMs) {
+          const cObj = o.customerId as unknown as { name?: string } | null;
+          stuckOrders.push({
+            id: o._id.toString(),
+            quotationNo: o.quotationNo,
+            partyName: cObj?.name || "—",
+            stage: o.stage,
+            daysInStage,
+          });
+        }
       }
     });
 
+    stuckOrders.sort((a, b) => b.daysInStage - a.daysInStage);
+
     // Advance Pending & Balance Pending calculation
     const openOrderIds = allOpenOrders.map((o) => o._id);
-    const paymentsAgg = await Payment.aggregate([
-      { $match: { orderId: { $in: openOrderIds } } },
-      { $group: { _id: "$orderId", totalPaid: { $sum: "$amount" } } },
-    ]);
+    const paymentsAgg = openOrderIds.length
+      ? await Payment.aggregate([
+          { $match: { orderId: { $in: openOrderIds } } },
+          { $group: { _id: "$orderId", totalPaid: { $sum: "$amount" } } },
+        ])
+      : [];
 
     const paymentMap = new Map(paymentsAgg.map((p) => [p._id.toString(), p.totalPaid]));
 
@@ -117,6 +160,13 @@ export async function GET(req: NextRequest) {
       const cust = o.customerId as unknown as { _id: mongoose.Types.ObjectId; name: string; phone: string; city?: string } | null;
       const owner = o.ownerId as unknown as { name: string } | null;
       const paid = paymentMap.get(o._id.toString()) || 0;
+      const stageKey = o.stage.toLowerCase() as keyof typeof o.stageDates;
+      const stageStartedAt = o.stageDates?.[stageKey] || o.createdAt || o.updatedAt;
+      const ageDays = Math.max(
+        0,
+        Math.floor((nowMs - new Date(stageStartedAt).getTime()) / (1000 * 60 * 60 * 24))
+      );
+      const isStuck = o.status === "OPEN" && o.stage !== "DELIVERED" && ageDays > 7;
 
       return {
         id: o._id.toString(),
@@ -129,6 +179,8 @@ export async function GET(req: NextRequest) {
         balance: Math.max(0, o.grandTotal - paid),
         stage: o.stage,
         status: o.status,
+        ageDays,
+        isStuck,
         ownerName: owner?.name || "—",
         updatedAt: o.updatedAt,
       };
@@ -144,6 +196,9 @@ export async function GET(req: NextRequest) {
         advancePendingAmount: Math.round(advancePendingAmount),
         balancePendingAmount: Math.round(balancePendingAmount),
         readyToShipCount,
+        lowStockCount: lowStockProducts.length,
+        stuckOrdersCount: stuckOrders.length,
+        stuckOrders: stuckOrders.slice(0, 10),
         recentOrders: formattedRecent,
       },
     });

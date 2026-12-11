@@ -1,10 +1,18 @@
 import mongoose, { Schema, Document, Model } from "mongoose";
 
-export type AttachmentKind = "PHOTO" | "PDF" | "BILTY" | "PAYMENT_PROOF" | "OTHER";
+export type AttachmentKind =
+  | "PHOTO"
+  | "PDF"
+  | "BILTY"
+  | "PAYMENT_PROOF"
+  | "POD"
+  | "PARTY_DOCUMENT"
+  | "OTHER";
 
 export interface IAttachment extends Document {
   ownerId: mongoose.Types.ObjectId;
   orderId: mongoose.Types.ObjectId;
+  shipmentId?: mongoose.Types.ObjectId;
   stage: string;
   kind: AttachmentKind;
   url: string;
@@ -21,10 +29,11 @@ const AttachmentSchema = new Schema<IAttachment>(
   {
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     orderId: { type: Schema.Types.ObjectId, ref: "Order", required: true, index: true },
+    shipmentId: { type: Schema.Types.ObjectId, ref: "Shipment" },
     stage: { type: String, required: true },
     kind: {
       type: String,
-      enum: ["PHOTO", "PDF", "BILTY", "PAYMENT_PROOF", "OTHER"],
+      enum: ["PHOTO", "PDF", "BILTY", "PAYMENT_PROOF", "POD", "PARTY_DOCUMENT", "OTHER"],
       default: "PHOTO",
       required: true,
     },

@@ -4,6 +4,7 @@ import {
   Page,
   Text,
   View,
+  Image as PdfImage,
   StyleSheet,
   Font,
 } from "@react-pdf/renderer";
@@ -15,9 +16,9 @@ import { formatINR, formatDateIST } from "@/lib/totals";
 
 export type PdfDocumentType = "quotation" | "invoice" | "challan";
 
-// Register Noto Sans if present on disk for U+20B9 (₹) support
+const fontPath = path.join(process.cwd(), "public", "fonts", "NotoSans.ttf");
+let hasNotoSans = false;
 try {
-  const fontPath = path.join(process.cwd(), "public", "fonts", "NotoSans.ttf");
   if (fs.existsSync(fontPath)) {
     Font.register({
       family: "NotoSans",
@@ -26,10 +27,14 @@ try {
         { src: fontPath, fontWeight: "bold" },
       ],
     });
+    hasNotoSans = true;
   }
 } catch {
-  // Fall back to built-in fonts if registration encounters any environment error
+  hasNotoSans = false;
 }
+
+const FONT_REGULAR = hasNotoSans ? "NotoSans" : "Helvetica";
+const FONT_BOLD = hasNotoSans ? "NotoSans" : "Helvetica-Bold";
 
 interface OrderPdfProps {
   type: PdfDocumentType;
@@ -76,51 +81,67 @@ interface OrderPdfProps {
 
 const styles = StyleSheet.create({
   page: {
-    fontFamily: "Helvetica",
+    fontFamily: FONT_REGULAR,
     fontSize: 8.5,
     paddingTop: 24,
-    paddingBottom: 40,
+    paddingBottom: 42,
     paddingHorizontal: 28,
     color: "#1e293b",
-    lineHeight: 1.3,
+    lineHeight: 1.35,
   },
   headerContainer: {
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: "flex-start",
     borderBottomWidth: 1.5,
     borderBottomColor: "#1e3a8a",
     paddingBottom: 8,
     marginBottom: 8,
   },
+  companyRow: {
+    width: "63%",
+    flexDirection: "row",
+    alignItems: "flex-start",
+    paddingRight: 10,
+  },
+  companyLogo: {
+    width: 44,
+    height: 44,
+    objectFit: "contain",
+    marginRight: 8,
+  },
   companyDetails: {
-    width: "62%",
+    flex: 1,
   },
   companyName: {
-    fontSize: 13,
-    fontFamily: "Helvetica-Bold",
+    fontSize: 12.5,
+    fontFamily: FONT_BOLD,
+    fontWeight: "bold",
     color: "#1e3a8a",
     marginBottom: 2,
   },
   companySubText: {
     fontSize: 8,
     color: "#475569",
-    marginBottom: 1,
+    marginBottom: 1.5,
   },
   docTitleBox: {
-    width: "36%",
+    width: "35%",
     alignItems: "flex-end",
-    justifyContent: "center",
+    justifyContent: "flex-start",
   },
   docTitle: {
-    fontSize: 13,
-    fontFamily: "Helvetica-Bold",
+    fontSize: 12,
+    fontFamily: FONT_BOLD,
+    fontWeight: "bold",
     textTransform: "uppercase",
     color: "#0f172a",
     backgroundColor: "#f1f5f9",
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: 3,
     marginBottom: 3,
+    textAlign: "right",
   },
   infoRow: {
     flexDirection: "row",
@@ -136,7 +157,8 @@ const styles = StyleSheet.create({
     width: "48%",
   },
   label: {
-    fontFamily: "Helvetica-Bold",
+    fontFamily: FONT_BOLD,
+    fontWeight: "bold",
     color: "#334155",
     fontSize: 8,
   },
@@ -155,16 +177,16 @@ const styles = StyleSheet.create({
     borderWidth: 0.8,
     borderColor: "#cbd5e1",
     borderRadius: 4,
-    overflow: "hidden",
     marginBottom: 8,
   },
   tableHeader: {
     flexDirection: "row",
     backgroundColor: "#1e3a8a",
     color: "#ffffff",
-    fontFamily: "Helvetica-Bold",
+    fontFamily: FONT_BOLD,
+    fontWeight: "bold",
     fontSize: 8,
-    paddingVertical: 4,
+    paddingVertical: 5,
     paddingHorizontal: 4,
   },
   tableRow: {
@@ -175,16 +197,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   colSr: { width: "5%", textAlign: "center" },
-  colDesc: { width: "38%" },
-  colSize: { width: "16%" },
-  colHsn: { width: "11%", textAlign: "center" },
-  colQty: { width: "10%", textAlign: "right" },
-  colRate: { width: "10%", textAlign: "right" },
-  colAmt: { width: "10%", textAlign: "right" },
+  colDesc: { width: "33%", paddingRight: 4 },
+  colSize: { width: "14%", paddingRight: 4 },
+  colHsn: { width: "9%", textAlign: "center" },
+  colQty: { width: "11%", textAlign: "right", paddingRight: 4 },
+  colRate: { width: "13%", textAlign: "right", paddingRight: 4 },
+  colAmt: { width: "15%", textAlign: "right" },
 
   // For Challan (Rate and Amt omitted)
-  colDescChallan: { width: "50%" },
-  colSizeChallan: { width: "25%" },
+  colDescChallan: { width: "50%", paddingRight: 4 },
+  colSizeChallan: { width: "25%", paddingRight: 4 },
   colQtyChallan: { width: "20%", textAlign: "right" },
 
   totalsSection: {
@@ -193,14 +215,14 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   termsBox: {
-    width: "55%",
+    width: "54%",
     borderWidth: 0.8,
     borderColor: "#cbd5e1",
     padding: 5,
     borderRadius: 4,
   },
   summaryBox: {
-    width: "42%",
+    width: "44%",
     borderWidth: 0.8,
     borderColor: "#cbd5e1",
     borderRadius: 4,
@@ -219,7 +241,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     backgroundColor: "#1e3a8a",
     color: "#ffffff",
-    fontFamily: "Helvetica-Bold",
+    fontFamily: FONT_BOLD,
+    fontWeight: "bold",
     fontSize: 9,
     paddingVertical: 4,
     paddingHorizontal: 6,
@@ -300,17 +323,26 @@ export const OrderPdfDocument: React.FC<OrderPdfProps> = ({
       <Page size="A4" style={styles.page}>
         {/* Header */}
         <View style={styles.headerContainer}>
-          <View style={styles.companyDetails}>
-            <Text style={styles.companyName}>{company.name || "Company Name"}</Text>
-            {company.address ? <Text style={styles.companySubText}>{company.address}</Text> : null}
-            <Text style={styles.companySubText}>
-              {[company.city, company.state, company.pincode].filter(Boolean).join(", ")}
-            </Text>
-            <Text style={styles.companySubText}>
-              {company.gstin ? `GSTIN: ${company.gstin}` : ""}
-              {company.phone ? ` | Phone: ${company.phone}` : ""}
-              {company.email ? ` | Email: ${company.email}` : ""}
-            </Text>
+          <View style={styles.companyRow}>
+            {company.logoUrl ? (
+              <PdfImage src={company.logoUrl} style={styles.companyLogo} />
+            ) : null}
+            <View style={styles.companyDetails}>
+              <Text style={styles.companyName}>{company.name || "Company Not Configured"}</Text>
+              {company.address ? <Text style={styles.companySubText}>{company.address}</Text> : null}
+              <Text style={styles.companySubText}>
+                {[company.city, company.state, company.pincode].filter(Boolean).join(", ")}
+              </Text>
+              <Text style={styles.companySubText}>
+                {[
+                  company.gstin ? `GSTIN: ${company.gstin}` : "",
+                  company.phone ? `Phone: ${company.phone}` : "",
+                  company.email ? `Email: ${company.email}` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" | ")}
+              </Text>
+            </View>
           </View>
           <View style={styles.docTitleBox}>
             <Text style={styles.docTitle}>{titleText}</Text>
@@ -374,10 +406,10 @@ export const OrderPdfDocument: React.FC<OrderPdfProps> = ({
 
         {/* Customer Details Box */}
         <View style={styles.customerBox}>
-          <Text style={{ fontFamily: "Helvetica-Bold", color: "#1e3a8a", marginBottom: 2 }}>
+          <Text style={{ fontFamily: FONT_BOLD, fontWeight: "bold", color: "#1e3a8a", marginBottom: 2 }}>
             Party / Customer Details:
           </Text>
-          <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 9.5 }}>{customer.name}</Text>
+          <Text style={{ fontFamily: FONT_BOLD, fontWeight: "bold", fontSize: 9.5 }}>{customer.name}</Text>
           {customer.address && <Text style={styles.companySubText}>{customer.address}</Text>}
           <Text style={styles.companySubText}>
             {[customer.city, customer.state].filter(Boolean).join(", ")}
@@ -397,8 +429,8 @@ export const OrderPdfDocument: React.FC<OrderPdfProps> = ({
             <Text style={isChallan ? styles.colSizeChallan : styles.colSize}>Size</Text>
             {!isChallan && <Text style={styles.colHsn}>HSN</Text>}
             <Text style={isChallan ? styles.colQtyChallan : styles.colQty}>Quantity</Text>
-            {!isChallan && <Text style={styles.colRate}>Rate (INR)</Text>}
-            {!isChallan && <Text style={styles.colAmt}>Amount (INR)</Text>}
+            {!isChallan && <Text style={styles.colRate}>Rate</Text>}
+            {!isChallan && <Text style={styles.colAmt}>Amount</Text>}
           </View>
 
           {order.items.map((item, idx) => (
@@ -422,10 +454,10 @@ export const OrderPdfDocument: React.FC<OrderPdfProps> = ({
                 {item.qty} {item.unit}
               </Text>
               {!isChallan && (
-                <Text style={styles.colRate}>{item.rate.toFixed(2)}</Text>
+                <Text style={styles.colRate}>{formatINR(item.rate)}</Text>
               )}
               {!isChallan && (
-                <Text style={styles.colAmt}>{item.amount.toFixed(2)}</Text>
+                <Text style={styles.colAmt}>{formatINR(item.amount)}</Text>
               )}
             </View>
           ))}
@@ -508,9 +540,7 @@ export const OrderPdfDocument: React.FC<OrderPdfProps> = ({
             <View style={styles.wordsBox} wrap={false}>
               <Text>
                 <Text style={styles.label}>Amount in Words: </Text>
-                <Text style={{ fontStyle: "italic" }}>
-                  {numberToIndianWords(order.grandTotal)}
-                </Text>
+                <Text>{numberToIndianWords(order.grandTotal)}</Text>
               </Text>
             </View>
           </>
@@ -533,8 +563,8 @@ export const OrderPdfDocument: React.FC<OrderPdfProps> = ({
           </View>
 
           <View style={styles.sigBlock}>
-            <Text style={{ fontSize: 8, fontFamily: "Helvetica-Bold", textAlign: "center" }}>
-              For {company.name || "Authorized Company"}
+            <Text style={{ fontSize: 8, fontFamily: FONT_BOLD, fontWeight: "bold", textAlign: "center" }}>
+              For {company.name || "Authorized Signatory"}
             </Text>
             <View style={styles.sigLine} />
             <Text style={{ fontSize: 7.5, color: "#64748b" }}>Authorized Signatory</Text>

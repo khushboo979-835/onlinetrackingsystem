@@ -4,6 +4,7 @@ import { Order } from "@/models/Order";
 import { FollowUp } from "@/models/FollowUp";
 import { getSessionUser, unauthorizedResponse } from "@/lib/session";
 import { ownerScope } from "@/lib/scope";
+import { getIstDayBounds } from "@/lib/totals";
 import mongoose from "mongoose";
 
 export const dynamic = "force-dynamic";
@@ -38,9 +39,7 @@ export async function GET(req: NextRequest) {
       .lean();
 
     // Get today's start and end in IST
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+    const { start: todayStart, end: todayEnd } = getIstDayBounds();
     const sevenDaysLater = new Date(todayEnd.getTime() + 7 * 24 * 60 * 60 * 1000);
 
     // Fetch last follow-up notes for these orders in one query

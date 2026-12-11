@@ -16,7 +16,7 @@ export async function GET() {
     if (user.role !== "admin") return notFoundResponse("Page or resource not found");
 
     await connectDB();
-    const users = await User.find({}, "_id name email role isActive createdAt updatedAt")
+    const users = await User.find({}, "_id name email username role isActive createdAt updatedAt")
       .sort({ createdAt: -1 })
       .lean();
 
@@ -24,6 +24,7 @@ export async function GET() {
       id: u._id.toString(),
       name: u.name,
       email: u.email,
+      username: u.username || "",
       role: u.role,
       isActive: u.isActive,
       createdAt: u.createdAt,
@@ -54,8 +55,9 @@ export async function POST(req: NextRequest) {
       return badRequestResponse(parsed.error.errors[0]?.message || "Invalid input");
     }
 
-    const { name, email, password, role } = parsed.data;
+    const { name, email, username, password, role } = parsed.data;
     const normalizedEmail = email.toLowerCase().trim();
+    const normalizedUsername = username?.trim().toLowerCase() || undefined;
 
     await connectDB();
 
@@ -68,15 +70,20 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const existing = await User.findOne({ email: normalizedEmail });
+    const existing = await User.findOne(
+      normalizedUsername
+        ? { $or: [{ email: normalizedEmail }, { username: normalizedUsername }] }
+        : { email: normalizedEmail }
+    );
     if (existing) {
-      return badRequestResponse("An account with this email already exists");
+      return badRequestResponse("An account with this email or username already exists");
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
     const newUser = await User.create({
       name: name.trim(),
       email: normalizedEmail,
+      username: normalizedUsername,
       passwordHash,
       role,
       isActive: true,
@@ -89,6 +96,7 @@ export async function POST(req: NextRequest) {
         id: newUser._id.toString(),
         name: newUser.name,
         email: newUser.email,
+        username: newUser.username || "",
         role: newUser.role,
         isActive: newUser.isActive,
       },

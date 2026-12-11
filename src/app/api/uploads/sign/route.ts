@@ -48,8 +48,13 @@ export async function POST(req: NextRequest) {
 
       const sanitizedStage = (stage || "general").toLowerCase().replace(/[^a-z0-9_-]/g, "");
       folder = `orders/${orderId}/${sanitizedStage}`;
+    } else if (purpose === "logo") {
+      if (user.role !== "admin") {
+        return notFoundResponse("Page or resource not found");
+      }
+      folder = "company/logo";
     } else if (purpose !== "scan") {
-      return badRequestResponse("Valid orderId or purpose 'scan' is required");
+      return badRequestResponse("Valid orderId or valid purpose ('scan' | 'logo') is required");
     }
 
     const cloudName = process.env.CLOUDINARY_CLOUD_NAME || process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;

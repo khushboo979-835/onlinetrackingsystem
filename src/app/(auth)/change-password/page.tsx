@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, ShieldAlert, CheckCircle2, Loader2, ArrowRight } from "lucide-react";
+import { signOut } from "next-auth/react";
+import { KeyRound, ShieldAlert, CheckCircle2, Loader2, ArrowRight, LogOut } from "lucide-react";
 
 export default function ChangePasswordPage() {
   const router = useRouter();
@@ -140,6 +141,17 @@ export default function ChangePasswordPage() {
             )}
           </button>
         </form>
+
+        <div className="pt-3 border-t border-slate-100 text-center">
+          <button
+            type="button"
+            onClick={() => signOut({ callbackUrl: "/login" })}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sign out &amp; switch account</span>
+          </button>
+        </div>
       </div>
     </div>
   );

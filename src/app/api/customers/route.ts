@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     const city = searchParams.get("city")?.trim() || "";
     const filterOwnerId = searchParams.get("ownerId")?.trim() || "";
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-    const limit = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
+    const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "20", 10)));
     const skip = (page - 1) * limit;
 
     await connectDB();
@@ -37,14 +37,27 @@ export async function GET(req: NextRequest) {
     }
 
     if (city) {
-      baseFilter.city = { $regex: new RegExp(city, "i") };
+      const escapedCity = city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      baseFilter.city = { $regex: new RegExp(escapedCity, "i") };
     }
 
     if (search) {
-      const searchRegex = new RegExp(search, "i");
+      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const searchRegex = new RegExp(escaped, "i");
+      const rawDigits = search.replace(/\D/g, "");
+      const hasPlus91 = /^\s*\+91/.test(search) || (rawDigits.length === 12 && rawDigits.startsWith("91"));
+      const normalizedDigits =
+        hasPlus91 && rawDigits.startsWith("91") && rawDigits.length >= 4
+          ? rawDigits.slice(2)
+          : rawDigits.length === 11 && rawDigits.startsWith("0")
+          ? rawDigits.slice(1)
+          : rawDigits;
+      const phoneRegex = normalizedDigits.length >= 2 ? new RegExp(normalizedDigits) : searchRegex;
+
       baseFilter.$or = [
         { name: searchRegex },
-        { phone: searchRegex },
+        { phone: phoneRegex },
+        { whatsapp: phoneRegex },
         { contactPerson: searchRegex },
         { city: searchRegex },
         { gstin: searchRegex },
@@ -155,10 +168,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Check duplicate name for warning flag
+    // Check duplicate name for warning flag (regex-safe)
+    const escapedName = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const duplicateName = await Customer.findOne({
       ownerId: new mongoose.Types.ObjectId(targetOwnerId),
-      name: { $regex: new RegExp(`^${name.trim()}$`, "i") },
+      name: { $regex: new RegExp(`^${escapedName}$`, "i") },
     });
 
     const newCustomer = await Customer.create({

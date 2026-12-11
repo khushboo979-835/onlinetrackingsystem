@@ -93,7 +93,7 @@ export async function POST(req: NextRequest, props: RouteParams) {
     }
 
     const body = await req.json();
-    const { stage, kind, url, publicId, resourceType, caption, visibleToCustomer } = body;
+    const { stage, kind, url, publicId, resourceType, caption, visibleToCustomer, shipmentId } = body;
 
     if (!url || !publicId) {
       return badRequestResponse("URL and publicId are required");
@@ -113,6 +113,9 @@ export async function POST(req: NextRequest, props: RouteParams) {
     const attachment = await Attachment.create({
       ownerId: order.ownerId,
       orderId: order._id,
+      shipmentId: shipmentId && mongoose.Types.ObjectId.isValid(shipmentId)
+        ? new mongoose.Types.ObjectId(shipmentId)
+        : undefined,
       stage: stage || order.stage,
       kind: kind || "PHOTO",
       url,

@@ -7,7 +7,10 @@ import {
   AlertTriangle, 
   IndianRupee, 
   Loader2, 
-  ChevronRight
+  ChevronRight,
+  Truck,
+  Boxes,
+  Clock
 } from "lucide-react";
 import { formatINR } from "@/lib/totals";
 
@@ -19,6 +22,15 @@ interface DashboardData {
   advancePendingAmount: number;
   balancePendingAmount: number;
   readyToShipCount: number;
+  lowStockCount: number;
+  stuckOrdersCount: number;
+  stuckOrders: {
+    id: string;
+    quotationNo: string;
+    partyName: string;
+    stage: string;
+    daysInStage: number;
+  }[];
   recentOrders: {
     id: string;
     quotationNo: string;
@@ -30,6 +42,8 @@ interface DashboardData {
     balance: number;
     stage: string;
     status: string;
+    ageDays: number;
+    isStuck: boolean;
     ownerName: string;
     updatedAt: string;
   }[];
@@ -127,8 +141,8 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* Main Metric Cards Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Main Metric Cards Grid (6 Cards) */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
         {/* Today's Follow-ups */}
         <Link
           href="/followups"
@@ -200,7 +214,81 @@ export default function DashboardPage() {
             Pending payments on open orders
           </span>
         </div>
+
+        {/* Ready to Dispatch */}
+        <Link
+          href="/tracking?stage=MANUFACTURING"
+          className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition"
+        >
+          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold mb-2">
+            <span>Ready to Dispatch</span>
+            <Truck className="w-4 h-4 text-emerald-600" />
+          </div>
+          <p className="text-2xl font-bold text-emerald-700 font-mono">
+            {data.readyToShipCount}
+          </p>
+          <span className="text-[11px] text-slate-400 block mt-1">
+            Orders with ready material →
+          </span>
+        </Link>
+
+        {/* Low Stock Items */}
+        <Link
+          href="/godown"
+          className={`p-5 rounded-2xl border shadow-sm hover:shadow-md transition ${
+            data.lowStockCount > 0
+              ? "bg-red-50 border-red-200 text-red-900"
+              : "bg-white border-slate-200"
+          }`}
+        >
+          <div className="flex items-center justify-between text-xs font-semibold mb-2">
+            <span className={data.lowStockCount > 0 ? "text-red-700" : "text-slate-500"}>
+              Low Stock Items
+            </span>
+            <Boxes className={`w-4 h-4 ${data.lowStockCount > 0 ? "text-red-600" : "text-orange-500"}`} />
+          </div>
+          <p className={`text-2xl font-bold font-mono ${data.lowStockCount > 0 ? "text-red-700" : "text-slate-900"}`}>
+            {data.lowStockCount}
+          </p>
+          <span className={`text-[11px] block mt-1 font-medium ${data.lowStockCount > 0 ? "text-red-600" : "text-slate-400"}`}>
+            {data.lowStockCount > 0 ? "Needs restock in Godown →" : "All stock above min ✓"}
+          </span>
+        </Link>
       </div>
+
+      {/* Stuck Orders (>7 Days in Current Stage) Alert */}
+      {data.stuckOrdersCount > 0 && (
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-amber-900 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-700" />
+              <span>Orders Stuck in a Stage &gt; 7 Days ({data.stuckOrdersCount})</span>
+            </h3>
+            <Link
+              href="/tracking"
+              className="text-xs font-bold text-amber-800 hover:underline"
+            >
+              Open Live Tracking →
+            </Link>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {data.stuckOrders.map((so) => (
+              <Link
+                key={so.id}
+                href={`/orders/${so.id}`}
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-amber-300 hover:border-amber-500 text-xs shadow-sm transition"
+              >
+                <span className="font-mono font-bold text-blue-700">{so.quotationNo}</span>
+                <span className="text-slate-700 font-medium truncate max-w-[140px]">{so.partyName}</span>
+                <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-bold text-[10px]">
+                  {so.stage} • {so.daysInStage}d
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 5 Stage Tiles (Clickable to filter /orders?stage=...) */}
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
@@ -259,7 +347,10 @@ export default function DashboardPage() {
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {data.recentOrders.map((o) => (
-                  <tr key={o.id} className="hover:bg-slate-50/50">
+                  <tr
+                    key={o.id}
+                    className={o.isStuck ? "bg-amber-50/60 hover:bg-amber-100/50" : "hover:bg-slate-50/50"}
+                  >
                     <td className="px-5 py-3.5">
                       <Link
                         href={`/orders/${o.id}`}
@@ -281,9 +372,16 @@ export default function DashboardPage() {
                       <span className="text-red-600 font-semibold">{formatINR(o.balance)}</span>
                     </td>
                     <td className="px-5 py-3.5">
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-slate-100 text-slate-700">
-                        {o.stage}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-slate-100 text-slate-700">
+                          {o.stage}
+                        </span>
+                        {o.isStuck && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-700 border border-red-200">
+                            Stuck {o.ageDays}d
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       <Link

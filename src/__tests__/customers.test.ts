@@ -150,27 +150,42 @@ describe("Data Wall Isolation on Customers (Staff A vs Staff B)", () => {
 
 describe("Global Search & Partial Matching Logic", () => {
   const parties = [
-    { name: "Shree Ram Scaffolding Works", phone: "9876543210", city: "Chandigarh", gstin: "04AAAAA0000A1Z5" },
+    { name: "Apex Scaffolding Works", phone: "9876543210", city: "Chandigarh", gstin: "22ABCDE1234F1Z5" },
     { name: "Modern Construction Co", phone: "9812345678", city: "Ludhiana", gstin: "03BBBBB0000B1Z6" },
   ];
 
-  it("finds party by partial case-insensitive name ('shree' finds 'Shree Ram Scaffolding Works')", () => {
-    const query = "shree";
+  it("finds party by partial case-insensitive name ('apex' finds 'Apex Scaffolding Works')", () => {
+    const query = "apex";
     const regex = new RegExp(query, "i");
     const matches = parties.filter((p) => regex.test(p.name));
 
     expect(matches.length).toBe(1);
-    expect(matches[0].name).toBe("Shree Ram Scaffolding Works");
+    expect(matches[0].name).toBe("Apex Scaffolding Works");
   });
 
   it("finds party by last 4-5 digits of phone ('43210' finds '+91 98765 43210')", () => {
-    const query = "43210";
-    const digitsOnly = query.replace(/\D/g, "");
-    const regex = new RegExp(digitsOnly);
+    const query = "+91 98765 43210";
+    const rawDigits = query.replace(/\D/g, "");
+    const normalized = rawDigits.length === 12 && rawDigits.startsWith("91") ? rawDigits.slice(2) : rawDigits;
+    const regex = new RegExp(normalized);
     const matches = parties.filter((p) => regex.test(p.phone));
 
     expect(matches.length).toBe(1);
-    expect(matches[0].name).toBe("Shree Ram Scaffolding Works");
+    expect(matches[0].name).toBe("Apex Scaffolding Works");
+
+    const shortDigits = "43210".replace(/\D/g, "");
+    expect(parties.filter((p) => new RegExp(shortDigits).test(p.phone)).length).toBe(1);
+  });
+
+  it("handles special regex characters safely in search queries", () => {
+    const query = "+91 (98765)";
+    const rawDigits = query.replace(/\D/g, "");
+    const hasPlus91 = /^\s*\+91/.test(query) || (rawDigits.length === 12 && rawDigits.startsWith("91"));
+    const normalized =
+      hasPlus91 && rawDigits.startsWith("91") && rawDigits.length >= 4 ? rawDigits.slice(2) : rawDigits;
+    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    expect(() => new RegExp(escaped, "i")).not.toThrow();
+    expect(parties.filter((p) => new RegExp(normalized).test(p.phone)).length).toBe(1);
   });
 });
 

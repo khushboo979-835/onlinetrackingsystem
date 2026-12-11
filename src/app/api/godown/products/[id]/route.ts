@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import Product from "@/models/Product";
 import { getSingleProductStock, getProductReservationDetails } from "@/lib/stock";
+import { getSessionUser, unauthorizedResponse, notFoundResponse } from "@/lib/session";
+import mongoose from "mongoose";
 import { z } from "zod";
 
 const updateProductSchema = z.object({
@@ -23,22 +24,24 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await getSessionUser();
+    if (!user) return unauthorizedResponse();
 
     const { id } = await params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return notFoundResponse("Product not found");
+    }
+
     await connectDB();
 
     const stockInfo = await getSingleProductStock(id);
     if (!stockInfo) {
-      return NextResponse.json({ ok: false, error: "Product not found" }, { status: 404 });
+      return notFoundResponse("Product not found");
     }
 
-    // DATA WALL: Reservation breakdown by party is ADMIN-ONLY
+    // DATA WALL: Reservation breakdown by party is STRICTLY ADMIN-ONLY
     let reservations: unknown[] = [];
-    if (session.user.role === "admin") {
+    if (user.role === "admin") {
       reservations = await getProductReservationDetails(id);
     }
 
@@ -60,19 +63,18 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await getSessionUser();
+    if (!user) return unauthorizedResponse();
 
-    if (session.user.role !== "admin") {
-      return NextResponse.json(
-        { ok: false, error: "Only admin can update products" },
-        { status: 403 }
-      );
+    if (user.role !== "admin") {
+      return notFoundResponse("Page or resource not found");
     }
 
     const { id } = await params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return notFoundResponse("Product not found");
+    }
+
     const body = await req.json();
     const parsed = updateProductSchema.safeParse(body);
     if (!parsed.success) {
@@ -86,7 +88,7 @@ export async function PATCH(
 
     const product = await Product.findById(id);
     if (!product) {
-      return NextResponse.json({ ok: false, error: "Product not found" }, { status: 404 });
+      return notFoundResponse("Product not found");
     }
 
     if (parsed.data.name !== undefined) product.name = parsed.data.name;

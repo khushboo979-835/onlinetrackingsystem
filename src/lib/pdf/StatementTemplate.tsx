@@ -4,6 +4,7 @@ import {
   Page,
   Text,
   View,
+  Image as PdfImage,
   StyleSheet,
   Font,
 } from "@react-pdf/renderer";
@@ -13,9 +14,9 @@ import { CompanyConfig } from "./companyConfig";
 import { numberToIndianWords } from "@/lib/amountInWords";
 import { formatINR, formatDateIST } from "@/lib/totals";
 
-// Register Noto Sans if present
+const fontPath = path.join(process.cwd(), "public", "fonts", "NotoSans.ttf");
+let hasNotoSans = false;
 try {
-  const fontPath = path.join(process.cwd(), "public", "fonts", "NotoSans.ttf");
   if (fs.existsSync(fontPath)) {
     Font.register({
       family: "NotoSans",
@@ -24,8 +25,14 @@ try {
         { src: fontPath, fontWeight: "bold" },
       ],
     });
+    hasNotoSans = true;
   }
-} catch {}
+} catch {
+  hasNotoSans = false;
+}
+
+const FONT_REGULAR = hasNotoSans ? "NotoSans" : "Helvetica";
+const FONT_BOLD = hasNotoSans ? "NotoSans" : "Helvetica-Bold";
 
 export interface StatementEntry {
   date: Date | string;
@@ -56,51 +63,67 @@ interface StatementPdfProps {
 
 const styles = StyleSheet.create({
   page: {
-    fontFamily: "Helvetica",
+    fontFamily: FONT_REGULAR,
     fontSize: 8.5,
     paddingTop: 24,
-    paddingBottom: 40,
+    paddingBottom: 42,
     paddingHorizontal: 28,
     color: "#1e293b",
-    lineHeight: 1.3,
+    lineHeight: 1.35,
   },
   headerContainer: {
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: "flex-start",
     borderBottomWidth: 1.5,
     borderBottomColor: "#1e3a8a",
     paddingBottom: 8,
     marginBottom: 8,
   },
-  companyDetails: {
+  companyRow: {
     width: "60%",
+    flexDirection: "row",
+    alignItems: "flex-start",
+    paddingRight: 10,
+  },
+  companyLogo: {
+    width: 44,
+    height: 44,
+    objectFit: "contain",
+    marginRight: 8,
+  },
+  companyDetails: {
+    flex: 1,
   },
   companyName: {
-    fontSize: 13,
-    fontFamily: "Helvetica-Bold",
+    fontSize: 12.5,
+    fontFamily: FONT_BOLD,
+    fontWeight: "bold",
     color: "#1e3a8a",
     marginBottom: 2,
   },
   companySubText: {
     fontSize: 8,
     color: "#475569",
-    marginBottom: 1,
+    marginBottom: 1.5,
   },
   docTitleBox: {
     width: "38%",
     alignItems: "flex-end",
-    justifyContent: "center",
+    justifyContent: "flex-start",
   },
   docTitle: {
-    fontSize: 13,
-    fontFamily: "Helvetica-Bold",
+    fontSize: 12,
+    fontFamily: FONT_BOLD,
+    fontWeight: "bold",
     textTransform: "uppercase",
     color: "#0f172a",
     backgroundColor: "#f1f5f9",
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: 3,
     marginBottom: 3,
+    textAlign: "right",
   },
   infoRow: {
     flexDirection: "row",
@@ -119,7 +142,8 @@ const styles = StyleSheet.create({
     width: "42%",
   },
   label: {
-    fontFamily: "Helvetica-Bold",
+    fontFamily: FONT_BOLD,
+    fontWeight: "bold",
     color: "#334155",
     fontSize: 8,
   },
@@ -128,16 +152,16 @@ const styles = StyleSheet.create({
     borderWidth: 0.8,
     borderColor: "#cbd5e1",
     borderRadius: 4,
-    overflow: "hidden",
     marginBottom: 8,
   },
   tableHeader: {
     flexDirection: "row",
     backgroundColor: "#1e3a8a",
     color: "#ffffff",
-    fontFamily: "Helvetica-Bold",
+    fontFamily: FONT_BOLD,
+    fontWeight: "bold",
     fontSize: 8,
-    paddingVertical: 4,
+    paddingVertical: 5,
     paddingHorizontal: 4,
   },
   tableRow: {
@@ -149,16 +173,17 @@ const styles = StyleSheet.create({
   },
   colDate: { width: "13%" },
   colRef: { width: "17%" },
-  colDesc: { width: "32%" },
-  colDebit: { width: "12%", textAlign: "right" },
-  colCredit: { width: "12%", textAlign: "right" },
+  colDesc: { width: "28%", paddingRight: 4 },
+  colDebit: { width: "14%", textAlign: "right", paddingRight: 4 },
+  colCredit: { width: "14%", textAlign: "right", paddingRight: 4 },
   colBal: { width: "14%", textAlign: "right" },
   closingBox: {
     flexDirection: "row",
     justifyContent: "space-between",
     backgroundColor: "#1e3a8a",
     color: "#ffffff",
-    fontFamily: "Helvetica-Bold",
+    fontFamily: FONT_BOLD,
+    fontWeight: "bold",
     fontSize: 9,
     padding: 6,
     borderRadius: 4,
@@ -193,16 +218,25 @@ export const PartyStatementDocument: React.FC<StatementPdfProps> = ({
       <Page size="A4" style={styles.page}>
         {/* Header */}
         <View style={styles.headerContainer}>
-          <View style={styles.companyDetails}>
-            <Text style={styles.companyName}>{company.name || "Company Name"}</Text>
-            {company.address ? <Text style={styles.companySubText}>{company.address}</Text> : null}
-            <Text style={styles.companySubText}>
-              {[company.city, company.state, company.pincode].filter(Boolean).join(", ")}
-            </Text>
-            <Text style={styles.companySubText}>
-              {company.gstin ? `GSTIN: ${company.gstin}` : ""}
-              {company.phone ? ` | Phone: ${company.phone}` : ""}
-            </Text>
+          <View style={styles.companyRow}>
+            {company.logoUrl ? (
+              <PdfImage src={company.logoUrl} style={styles.companyLogo} />
+            ) : null}
+            <View style={styles.companyDetails}>
+              <Text style={styles.companyName}>{company.name || "Company Not Configured"}</Text>
+              {company.address ? <Text style={styles.companySubText}>{company.address}</Text> : null}
+              <Text style={styles.companySubText}>
+                {[company.city, company.state, company.pincode].filter(Boolean).join(", ")}
+              </Text>
+              <Text style={styles.companySubText}>
+                {[
+                  company.gstin ? `GSTIN: ${company.gstin}` : "",
+                  company.phone ? `Phone: ${company.phone}` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" | ")}
+              </Text>
+            </View>
           </View>
           <View style={styles.docTitleBox}>
             <Text style={styles.docTitle}>STATEMENT OF ACCOUNT</Text>
@@ -219,7 +253,7 @@ export const PartyStatementDocument: React.FC<StatementPdfProps> = ({
             <Text style={[styles.label, { color: "#1e3a8a", marginBottom: 2 }]}>
               Account of:
             </Text>
-            <Text style={{ fontFamily: "Helvetica-Bold", fontSize: 9.5 }}>{customer.name}</Text>
+            <Text style={{ fontFamily: FONT_BOLD, fontWeight: "bold", fontSize: 9.5 }}>{customer.name}</Text>
             {customer.address ? <Text style={styles.companySubText}>{customer.address}</Text> : null}
             <Text style={styles.companySubText}>
               {[customer.city, customer.state].filter(Boolean).join(", ")}
@@ -235,10 +269,10 @@ export const PartyStatementDocument: React.FC<StatementPdfProps> = ({
               Balance Summary:
             </Text>
             <Text style={styles.companySubText}>
-              Opening Balance: <Text style={{ fontFamily: "Helvetica-Bold" }}>{formatINR(openingBalance)}</Text>
+              Opening Balance: <Text style={{ fontFamily: FONT_BOLD, fontWeight: "bold" }}>{formatINR(openingBalance)}</Text>
             </Text>
             <Text style={styles.companySubText}>
-              Closing Balance: <Text style={{ fontFamily: "Helvetica-Bold" }}>{formatINR(closingBalance)}</Text>
+              Closing Balance: <Text style={{ fontFamily: FONT_BOLD, fontWeight: "bold" }}>{formatINR(closingBalance)}</Text>
             </Text>
             <Text style={{ fontSize: 7, color: "#64748b", marginTop: 2 }}>
               Status: {closingBalance > 0 ? "Debit (Party Owes)" : closingBalance < 0 ? "Credit (Advance Paid)" : "Settled (Nil)"}
@@ -252,13 +286,13 @@ export const PartyStatementDocument: React.FC<StatementPdfProps> = ({
             <Text style={styles.colDate}>Date</Text>
             <Text style={styles.colRef}>Reference</Text>
             <Text style={styles.colDesc}>Particulars</Text>
-            <Text style={styles.colDebit}>Debit (INR)</Text>
-            <Text style={styles.colCredit}>Credit (INR)</Text>
-            <Text style={styles.colBal}>Balance (INR)</Text>
+            <Text style={styles.colDebit}>Debit</Text>
+            <Text style={styles.colCredit}>Credit</Text>
+            <Text style={styles.colBal}>Balance</Text>
           </View>
 
           {/* Opening balance row if any */}
-          <View style={[styles.tableRow, { backgroundColor: "#f1f5f9" }]}>
+          <View style={[styles.tableRow, { backgroundColor: "#f1f5f9" }]} wrap={false}>
             <Text style={styles.colDate}>—</Text>
             <Text style={styles.colRef}>OPENING</Text>
             <Text style={styles.colDesc}>Opening Balance Brought Forward</Text>
@@ -281,7 +315,7 @@ export const PartyStatementDocument: React.FC<StatementPdfProps> = ({
               <Text style={styles.colDesc}>{e.description}</Text>
               <Text style={styles.colDebit}>{e.debit > 0 ? formatINR(e.debit) : "—"}</Text>
               <Text style={styles.colCredit}>{e.credit > 0 ? formatINR(e.credit) : "—"}</Text>
-              <Text style={[styles.colBal, { fontFamily: "Helvetica-Bold" }]}>
+              <Text style={[styles.colBal, { fontFamily: FONT_BOLD, fontWeight: "bold" }]}>
                 {formatINR(e.runningBalance)}
               </Text>
             </View>
@@ -299,7 +333,7 @@ export const PartyStatementDocument: React.FC<StatementPdfProps> = ({
           <View style={[styles.infoRow, { marginTop: 4 }]} wrap={false}>
             <Text>
               <Text style={styles.label}>Closing Balance in Words: </Text>
-              <Text style={{ fontStyle: "italic" }}>
+              <Text>
                 {numberToIndianWords(Math.abs(closingBalance))}
                 {closingBalance > 0 ? " (Debit)" : " (Credit)"}
               </Text>

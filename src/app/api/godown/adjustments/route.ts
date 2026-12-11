@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import { recordStockMovement, getSingleProductStock } from "@/lib/stock";
+import { getSessionUser, unauthorizedResponse, notFoundResponse } from "@/lib/session";
+import { extractIdempotencyKey, findIdempotentReplay, saveIdempotentResponse } from "@/lib/idempotency";
 import { z } from "zod";
 
 const adjustmentSchema = z.object({
@@ -16,20 +17,21 @@ const adjustmentSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await getSessionUser();
+    if (!user) return unauthorizedResponse();
 
-    // Admin only rule from Section 3
-    if (session.user.role !== "admin") {
-      return NextResponse.json(
-        { ok: false, error: "Only admin can perform stock adjustments" },
-        { status: 403 }
-      );
+    // Admin only rule: staff receive 404
+    if (user.role !== "admin") {
+      return notFoundResponse("Page or resource not found");
     }
 
     const body = await req.json();
+    const idemKey = extractIdempotencyKey(req, body?.idempotencyKey);
+    await connectDB();
+
+    const replay = await findIdempotentReplay(idemKey, user.id, "STOCK_ADJUSTMENT");
+    if (replay) return replay;
+
     const parsed = adjustmentSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -38,26 +40,28 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await connectDB();
-
     const movement = await recordStockMovement({
       productId: parsed.data.productId,
       type: parsed.data.type,
       qty: parsed.data.qty,
-      byUserId: session.user.id,
+      byUserId: user.id,
       reason: parsed.data.reason,
       note: parsed.data.note,
     });
 
     const updatedStock = await getSingleProductStock(parsed.data.productId);
 
-    return NextResponse.json({
+    const responsePayload = {
       ok: true,
       data: {
         movementId: movement._id.toString(),
         stock: updatedStock,
       },
-    });
+    };
+
+    await saveIdempotentResponse(idemKey, user.id, "STOCK_ADJUSTMENT", 200, responsePayload);
+
+    return NextResponse.json(responsePayload);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to record adjustment";
     return NextResponse.json({ ok: false, error: msg }, { status: 400 });

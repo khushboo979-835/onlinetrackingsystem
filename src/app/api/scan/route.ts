@@ -1,17 +1,90 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { getSessionUser, unauthorizedResponse } from "@/lib/session";
+import { ownerScope } from "@/lib/scope";
 import { Settings } from "@/models/Settings";
 import { ScanLog } from "@/models/ScanLog";
+import { Customer } from "@/models/Customer";
+import { Product } from "@/models/Product";
+import {
+  ExtractedDocumentSchema,
+  ExtractedDocument,
+  verifyExtractedTotals,
+  matchPartyCandidates,
+  matchProductCandidates,
+  estimatePdfPageCount,
+} from "@/lib/scan";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 
+export const runtime = "nodejs";
+export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 const ScanRequestSchema = z.object({
   fileUrl: z.string().url("Valid file URL is required"),
   mimeType: z.string().optional().default("image/jpeg"),
 });
+
+function getIstDayStart(date = new Date()): Date {
+  const istString = date.toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+  const istNow = new Date(istString);
+  // Convert IST midnight back to UTC epoch offset (IST = UTC+05:30)
+  const utcYear = istNow.getFullYear();
+  const utcMonth = istNow.getMonth();
+  const utcDay = istNow.getDate();
+  const midnightIstAsUtc = Date.UTC(utcYear, utcMonth, utcDay, 0, 0, 0, 0);
+  return new Date(midnightIstAsUtc - 5.5 * 60 * 60 * 1000);
+}
+
+const SYSTEM_PROMPT = `You are a strict, accurate OCR and document extraction engine for an Indian steel & shuttering manufacturing company.
+Extract ONLY what is clearly printed or handwritten on the document (support Hindi, English, Hinglish, and handwritten notes).
+Rules:
+1. NEVER invent, guess, or fabricate values. Return null for any unreadable or missing field.
+2. Output MUST be strictly valid JSON matching this exact structure (no markdown code fences):
+{
+  "documentType": "PO" | "QUOTATION" | "CHALLAN" | "ESTIMATE" | null,
+  "documentNo": string | null,
+  "documentDate": "YYYY-MM-DD" | string | null,
+  "party": {
+    "name": string | null,
+    "gstin": string | null,
+    "phone": string | null,
+    "email": string | null,
+    "address": string | null,
+    "city": string | null,
+    "state": string | null,
+    "pincode": string | null
+  },
+  "items": [
+    {
+      "description": string,
+      "size": string | null,
+      "hsn": string | null,
+      "qty": number | null,
+      "unit": "NOS" | "KG" | "MTR" | "SET" | "SQM" | string | null,
+      "rate": number | null,
+      "gstPercent": number | null,
+      "amount": number | null,
+      "confidence": number
+    }
+  ],
+  "subtotal": number | null,
+  "taxTotal": number | null,
+  "freight": number | null,
+  "grandTotal": number | null,
+  "terms": string | null,
+  "notes": string | null,
+  "confidence": {
+    "documentNo": number,
+    "partyName": number,
+    "partyGstin": number,
+    "partyPhone": number,
+    "items": number,
+    "totals": number
+  },
+  "warnings": [string]
+}`;
 
 export async function POST(req: NextRequest) {
   try {
@@ -31,12 +104,10 @@ export async function POST(req: NextRequest) {
 
     await connectDB();
 
-    // 1. Check user daily limit from settings
+    // 1. Check user daily scan limit from Settings (in IST)
     const settings = await Settings.findOne().lean();
     const dailyLimit = settings?.scanDailyLimitPerUser || 30;
-
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+    const todayStart = getIstDayStart();
 
     const countToday = await ScanLog.countDocuments({
       userId: user.id,
@@ -50,7 +121,7 @@ export async function POST(req: NextRequest) {
           ok: false,
           error: {
             code: "RATE_LIMIT_EXCEEDED",
-            message: `Your daily scan limit (${dailyLimit}) has been reached. Please try again tomorrow or contact Admin to increase the limit.`,
+            message: `Your daily scan limit (${dailyLimit}) has been reached. Try again tomorrow or ask Admin to adjust Settings.`,
           },
         },
         { status: 429 }
@@ -60,163 +131,190 @@ export async function POST(req: NextRequest) {
     const apiKey = process.env.ANTHROPIC_API_KEY;
     const model = process.env.ANTHROPIC_MODEL || "claude-3-5-sonnet-20241022";
 
-    // 2. Perform Extraction via Anthropic Claude or Mock fallback if API key is not yet set
     if (!apiKey) {
-      // Graceful fallback for local development without paid Anthropic key
-      const mockResult = {
-        partyName: "ABC Infracon Pvt Ltd",
-        gstin: "07AAAAA0000A1Z5",
-        documentNo: "PO-2026-994",
-        address: "Plot 45, Okhla Phase 3, New Delhi - 110020",
-        items: [
-          {
-            description: "Shuttering Plate 900x600 mm (2.5mm MS)",
-            size: "900x600 mm",
-            hsn: "7308",
-            qty: 250,
-            unit: "NOS",
-            rate: 450,
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            code: "SCANNER_NOT_CONFIGURED",
+            message:
+              "AI document scanner is not configured on the server (missing ANTHROPIC_API_KEY). You can still enter the order manually alongside your document.",
+            allowManualFallback: true,
           },
-          {
-            description: "Prop Jack 2m to 3.5m Heavy Duty",
-            size: "2.0m - 3.5m",
-            hsn: "7308",
-            qty: 100,
-            unit: "NOS",
-            rate: 850,
-          },
-        ],
-      };
-
-      await ScanLog.create({
-        userId: user.id,
-        status: "SUCCESS",
-        fileUrl,
-        tokens: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-        at: new Date(),
-      });
-
-      return NextResponse.json({
-        ok: true,
-        data: {
-          ...mockResult,
-          isMock: true,
-          dailyUsage: { used: countToday + 1, limit: dailyLimit },
         },
-      });
+        { status: 503 }
+      );
     }
 
-    const anthropic = new Anthropic({ apiKey });
-
-    // Fetch the file as base64 if it's an image or PDF
+    // 2. Fetch uploaded document from Cloudinary & validate size / PDF pages
     let base64Data = "";
     let mediaType: "image/jpeg" | "image/png" | "image/gif" | "image/webp" | "application/pdf" = "image/jpeg";
 
     try {
       const fileRes = await fetch(fileUrl);
+      if (!fileRes.ok) {
+        throw new Error(`HTTP ${fileRes.status}`);
+      }
       const arrayBuffer = await fileRes.arrayBuffer();
-      base64Data = Buffer.from(arrayBuffer).toString("base64");
-      if (mimeType.includes("png")) mediaType = "image/png";
-      else if (mimeType.includes("pdf")) mediaType = "application/pdf";
-      else if (mimeType.includes("webp")) mediaType = "image/webp";
+      const buffer = Buffer.from(arrayBuffer);
+
+      if (buffer.byteLength > 10 * 1024 * 1024) {
+        return NextResponse.json(
+          { ok: false, error: { code: "FILE_TOO_LARGE", message: "Document exceeds 10MB limit." } },
+          { status: 400 }
+        );
+      }
+
+      if (mimeType.includes("pdf") || fileUrl.toLowerCase().endsWith(".pdf")) {
+        mediaType = "application/pdf";
+        const pages = estimatePdfPageCount(buffer);
+        if (pages > 5) {
+          return NextResponse.json(
+            {
+              ok: false,
+              error: {
+                code: "TOO_MANY_PAGES",
+                message: `PDF has ${pages} pages (maximum 5 pages allowed per scan).`,
+              },
+            },
+            { status: 400 }
+          );
+        }
+      } else if (mimeType.includes("png")) {
+        mediaType = "image/png";
+      } else if (mimeType.includes("webp")) {
+        mediaType = "image/webp";
+      } else if (mimeType.includes("gif")) {
+        mediaType = "image/gif";
+      }
+
+      base64Data = buffer.toString("base64");
     } catch (fetchErr) {
-      console.error("Failed to fetch file from Cloudinary URL:", fetchErr);
+      console.error("Failed to fetch document from Cloudinary:", fetchErr);
       await ScanLog.create({
         userId: user.id,
         status: "FAILED",
         fileUrl,
-        errorMessage: "Failed to download file from Cloudinary URL",
+        errorMessage: "Failed to download uploaded file",
         at: new Date(),
       });
       return NextResponse.json(
-        { ok: false, error: { code: "FETCH_ERROR", message: "Failed to download file for scanning" } },
+        { ok: false, error: { code: "FETCH_ERROR", message: "Failed to read uploaded file." } },
         { status: 400 }
       );
     }
 
-    const response = await anthropic.messages.create({
-      model,
-      max_tokens: 2000,
-      system: `You are an expert OCR & document extraction specialist for an Indian steel and shuttering manufacturing business.
-Analyze the provided document (Purchase Order, Challan, Quotation, or Handwritten Order) and extract:
-1. partyName: Company / Buyer name
-2. gstin: 15-character Indian GSTIN if present
-3. documentNo: PO Number / Reference No
-4. address: Buyer address if present
-5. items: Array of line items with:
-   - description (e.g. Shuttering Plate, Prop Jack, Column Box, Tie Rod)
-   - size (e.g. 900x600, 2m, 3m, 40mm)
-   - hsn (HSN code like 7308 if mentioned)
-   - qty (number)
-   - unit (NOS, KG, MTR, SET, SQM)
-   - rate (unit price in INR, default 0 if missing)
+    // 3. Call Anthropic Claude & validate with Zod (retry once on invalid JSON/schema)
+    const anthropic = new Anthropic({ apiKey });
+    let extractedDoc: ExtractedDocument | null = null;
+    let totalInputTokens = 0;
+    let totalOutputTokens = 0;
+    let lastError = "Failed to extract structured data";
 
-Respond ONLY with a valid JSON object matching this schema, without markdown fences:
-{
-  "partyName": string,
-  "gstin": string,
-  "documentNo": string,
-  "address": string,
-  "items": [
-    {
-      "description": string,
-      "size": string,
-      "hsn": string,
-      "qty": number,
-      "unit": string,
-      "rate": number
-    }
-  ]
-}`,
-      messages: [
-        {
-          role: "user",
-          content: [
-            (mediaType === "application/pdf"
-              ? {
-                  type: "document",
-                  source: {
-                    type: "base64",
-                    media_type: mediaType,
-                    data: base64Data,
-                  },
-                }
-              : {
-                  type: "image",
-                  source: {
-                    type: "base64",
-                    media_type: mediaType,
-                    data: base64Data,
-                  },
-                }) as unknown as Anthropic.Messages.ImageBlockParam,
-            {
-              type: "text",
-              text: "Extract all order details and line items into the specified JSON format.",
-            },
-          ],
-        },
-      ],
-    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const promptText =
+        attempt === 0
+          ? "Extract all party details, items, taxes, totals, and confidence scores as valid JSON."
+          : "Previous output was invalid JSON. Return ONLY valid raw JSON matching the exact schema without markdown fences.";
 
-    // Parse the output
-    const textBlock = response.content.find((c) => c.type === "text");
-    const rawText = textBlock ? textBlock.text : "{}";
-    let extractedData = {};
-    try {
+      const response = await anthropic.messages.create({
+        model,
+        max_tokens: 2500,
+        system: SYSTEM_PROMPT,
+        messages: [
+          {
+            role: "user",
+            content: [
+              (mediaType === "application/pdf"
+                ? {
+                    type: "document",
+                    source: { type: "base64", media_type: mediaType, data: base64Data },
+                  }
+                : {
+                    type: "image",
+                    source: { type: "base64", media_type: mediaType, data: base64Data },
+                  }) as unknown as Anthropic.Messages.ImageBlockParam,
+              { type: "text", text: promptText },
+            ],
+          },
+        ],
+      });
+
+      totalInputTokens += response.usage?.input_tokens || 0;
+      totalOutputTokens += response.usage?.output_tokens || 0;
+
+      const textBlock = response.content.find((c) => c.type === "text");
+      const rawText = textBlock?.text || "";
       const cleanJson = rawText.replace(/```json/gi, "").replace(/```/g, "").trim();
-      extractedData = JSON.parse(cleanJson);
-    } catch {
-      console.error("Failed to parse Claude JSON response:", rawText);
+
+      try {
+        const parsedJson = JSON.parse(cleanJson);
+        const zodResult = ExtractedDocumentSchema.safeParse(parsedJson);
+        if (zodResult.success) {
+          extractedDoc = zodResult.data;
+          break;
+        } else {
+          lastError = zodResult.error.issues[0]?.message || "Schema mismatch";
+        }
+      } catch {
+        lastError = "Invalid JSON from AI scanner";
+      }
     }
+
+    if (!extractedDoc) {
+      await ScanLog.create({
+        userId: user.id,
+        status: "FAILED",
+        fileUrl,
+        tokens: {
+          promptTokens: totalInputTokens,
+          completionTokens: totalOutputTokens,
+          totalTokens: totalInputTokens + totalOutputTokens,
+        },
+        errorMessage: lastError,
+        at: new Date(),
+      });
+
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            code: "EXTRACTION_FAILED",
+            message: "Could not reliably read document text. Use the manual entry form beside the preview.",
+            allowManualFallback: true,
+          },
+        },
+        { status: 422 }
+      );
+    }
+
+    // 4. Totals audit + Party matching (within ownerScope) + Product matching (top 3 per item)
+    const totalsAudit = verifyExtractedTotals(extractedDoc);
+
+    const [customers, products] = await Promise.all([
+      Customer.find({ ...ownerScope(user), isActive: true }, "name phone whatsapp gstin city state").lean(),
+      Product.find({ isActive: true }, "sku name size hsn unit defaultRate gstPercent").lean(),
+    ]);
+
+    const partyCandidates = matchPartyCandidates(extractedDoc.party, customers);
+    const itemsWithMatches = extractedDoc.items.map((item, index) => {
+      const productCandidates = matchProductCandidates(item.description, item.size, products);
+      const mismatch = totalsAudit.itemMismatches.find((m) => m.index === index);
+      return {
+        ...item,
+        productCandidates,
+        mismatch: mismatch || null,
+      };
+    });
 
     await ScanLog.create({
       userId: user.id,
       status: "SUCCESS",
       fileUrl,
       tokens: {
-        promptTokens: response.usage.input_tokens,
-        completionTokens: response.usage.output_tokens,
-        totalTokens: response.usage.input_tokens + response.usage.output_tokens,
+        promptTokens: totalInputTokens,
+        completionTokens: totalOutputTokens,
+        totalTokens: totalInputTokens + totalOutputTokens,
       },
       at: new Date(),
     });
@@ -224,14 +322,26 @@ Respond ONLY with a valid JSON object matching this schema, without markdown fen
     return NextResponse.json({
       ok: true,
       data: {
-        ...extractedData,
+        ...extractedDoc,
+        items: itemsWithMatches,
+        warnings: totalsAudit.warnings,
+        computedSubtotal: totalsAudit.computedSubtotal,
+        computedGrandTotal: totalsAudit.computedGrandTotal,
+        partyCandidates,
         dailyUsage: { used: countToday + 1, limit: dailyLimit },
       },
     });
   } catch (err: unknown) {
     console.error("Scan API error:", err);
     return NextResponse.json(
-      { ok: false, error: { code: "SCAN_FAILED", message: (err as Error)?.message || "Failed to scan document" } },
+      {
+        ok: false,
+        error: {
+          code: "SCAN_FAILED",
+          message: err instanceof Error ? err.message : "Failed to scan document",
+          allowManualFallback: true,
+        },
+      },
       { status: 500 }
     );
   }

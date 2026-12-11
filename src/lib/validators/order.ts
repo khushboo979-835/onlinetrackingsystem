@@ -8,6 +8,7 @@ export const orderItemSchema = z.object({
   qty: z.coerce.number().positive("Quantity must be greater than 0"),
   unit: z.string().trim().default("NOS"),
   rate: z.coerce.number().min(0, "Rate must be 0 or greater"),
+  gstPercent: z.coerce.number().min(0).max(28).optional(),
 });
 
 export const createOrderSchema = z.object({
@@ -22,6 +23,20 @@ export const createOrderSchema = z.object({
   notes: z.string().trim().optional(),
   ownerId: z.string().optional(), // For admin creating on behalf of staff
   advanceRequiredPercent: z.coerce.number().min(0).max(100).default(50),
+  scanSource: z
+    .object({
+      documentNo: z.string().trim().optional(),
+      scannedAt: z.string().optional(),
+    })
+    .optional(),
+  partyDocument: z
+    .object({
+      url: z.string().url(),
+      publicId: z.string().min(1),
+      resourceType: z.string().default("image"),
+      caption: z.string().trim().optional(),
+    })
+    .optional(),
 });
 
 export const updateOrderSchema = createOrderSchema.partial().extend({

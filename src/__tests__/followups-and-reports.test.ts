@@ -115,4 +115,14 @@ describe("Admin Reports vs Staff Scope Privacy & Database Indexes", () => {
     expect(followUpIndexPaths).toContain("ownerId");
     expect(followUpIndexPaths).toContain("orderId");
   });
+
+  it("computes IST day boundaries accurately spanning 24 hours minus 1ms", async () => {
+    const { getIstDayBounds } = await import("@/lib/totals");
+    const sample = new Date("2026-12-11T10:00:00Z"); // 15:30 IST on 2026-12-11
+    const { start, end } = getIstDayBounds(sample);
+
+    expect(end.getTime() - start.getTime()).toBe(24 * 60 * 60 * 1000 - 1);
+    // 2026-12-11 00:00:00 IST == 2026-12-10 18:30:00 UTC
+    expect(start.toISOString()).toBe("2026-12-10T18:30:00.000Z");
+  });
 });

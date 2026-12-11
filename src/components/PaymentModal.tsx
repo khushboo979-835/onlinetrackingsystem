@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Loader2, IndianRupee, Save } from "lucide-react";
 import { PaymentType, PaymentMode } from "@/models/Payment";
 
@@ -29,6 +29,18 @@ export default function PaymentModal({
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const idemKeyRef = useRef<string>("");
+
+  useEffect(() => {
+    if (isOpen) {
+      idemKeyRef.current =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `pay-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      setAmount(suggestedAmount || "");
+      setError(null);
+    }
+  }, [isOpen, suggestedAmount]);
 
   if (!isOpen) return null;
 
@@ -45,7 +57,10 @@ export default function PaymentModal({
     try {
       const res = await fetch(`/api/orders/${orderId}/payments`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(idemKeyRef.current ? { "x-idempotency-key": idemKeyRef.current } : {}),
+        },
         body: JSON.stringify({
           type,
           amount: Number(amount),

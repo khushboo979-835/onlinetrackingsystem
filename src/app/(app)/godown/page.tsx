@@ -13,7 +13,10 @@ import {
   Loader2, 
   X, 
   Package, 
-  ShieldCheck
+  ShieldCheck,
+  FileText,
+  Pencil,
+  PackagePlus
 } from "lucide-react";
 import { formatINR, formatDateIST } from "@/lib/totals";
 
@@ -22,11 +25,13 @@ interface ProductStock {
   sku: string;
   name: string;
   size?: string;
+  hsn?: string;
   unit: string;
   category: "FINISHED" | "RAW";
   minStockLevel: number;
   godownLocation?: string;
   defaultRate: number;
+  gstPercent?: number;
   onHand: number;
   reserved: number;
   available: number;
@@ -65,6 +70,8 @@ export default function GodownPage() {
 
   // Modals state
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showStockInModal, setShowStockInModal] = useState(false);
   const [showAdjustModal, setShowAdjustModal] = useState(false);
   const [showMovementsModal, setShowMovementsModal] = useState(false);
   const [showReservationsModal, setShowReservationsModal] = useState(false);
@@ -102,8 +109,37 @@ export default function GodownPage() {
   });
   const [submittingAdjust, setSubmittingAdjust] = useState(false);
 
+  const [stockInForm, setStockInForm] = useState({
+    productId: "",
+    type: "PURCHASE",
+    qty: "",
+    note: "",
+  });
+  const [submittingStockIn, setSubmittingStockIn] = useState(false);
+
+  const [editForm, setEditForm] = useState({
+    productId: "",
+    sku: "",
+    name: "",
+    size: "",
+    hsn: "7308",
+    unit: "NOS",
+    category: "FINISHED",
+    defaultRate: "",
+    gstPercent: "18",
+    minStockLevel: "0",
+    godownLocation: "",
+    isActive: true,
+  });
+  const [submittingEdit, setSubmittingEdit] = useState(false);
+
   const [csvText, setCsvText] = useState("");
   const [submittingImport, setSubmittingImport] = useState(false);
+  const [importSummary, setImportSummary] = useState<{
+    imported: number;
+    skipped: number;
+    errors: string[];
+  } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Check admin role
@@ -197,7 +233,10 @@ export default function GodownPage() {
     try {
       const res = await fetch("/api/godown/products", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-idempotency-key": crypto.randomUUID(),
+        },
         body: JSON.stringify(createForm),
       });
       const json = await res.json();
@@ -234,7 +273,10 @@ export default function GodownPage() {
     try {
       const res = await fetch("/api/godown/adjustments", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-idempotency-key": crypto.randomUUID(),
+        },
         body: JSON.stringify(adjustForm),
       });
       const json = await res.json();
@@ -257,45 +299,176 @@ export default function GodownPage() {
     }
   };
 
+  // Submit Add Stock (Purchase / Production / Return / Opening)
+  const handleStockIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submittingStockIn) return;
+    setErrorMsg(null);
+    setSubmittingStockIn(true);
+    try {
+      const res = await fetch("/api/godown/movements", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-idempotency-key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          productId: stockInForm.productId,
+          type: stockInForm.type,
+          qty: Number(stockInForm.qty),
+          note: stockInForm.note,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || "Failed to add stock");
+      }
+      setShowStockInModal(false);
+      setStockInForm({
+        productId: "",
+        type: "PURCHASE",
+        qty: "",
+        note: "",
+      });
+      fetchProducts();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Error adding stock");
+    } finally {
+      setSubmittingStockIn(false);
+    }
+  };
+
+  // Submit Edit Product (Admin Only)
+  const handleEditProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submittingEdit) return;
+    setErrorMsg(null);
+    setSubmittingEdit(true);
+    try {
+      const res = await fetch(`/api/godown/products/${editForm.productId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: editForm.name,
+          size: editForm.size,
+          hsn: editForm.hsn,
+          unit: editForm.unit,
+          category: editForm.category,
+          defaultRate: Number(editForm.defaultRate) || 0,
+          gstPercent: Number(editForm.gstPercent) || 18,
+          minStockLevel: Number(editForm.minStockLevel) || 0,
+          godownLocation: editForm.godownLocation,
+          isActive: editForm.isActive,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || "Failed to update product");
+      }
+      setShowEditModal(false);
+      fetchProducts();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Error updating product");
+    } finally {
+      setSubmittingEdit(false);
+    }
+  };
+
+  // Live CSV Import preview with per-row error validation
+  const importPreview = useMemo(() => {
+    const rawLines = csvText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    if (rawLines.length === 0) return [];
+
+    const existingSkus = new Set(products.map((p) => p.sku.toUpperCase()));
+    const seenSkus = new Set<string>();
+    const validUnits = new Set(["NOS", "KG", "MTR", "SET", "SQM"]);
+    const validCategories = new Set(["FINISHED", "RAW"]);
+
+    return rawLines
+      .filter((line, idx) => {
+        if (idx === 0 && line.toLowerCase().startsWith("sku,")) return false;
+        return true;
+      })
+      .map((line, idx) => {
+        const parts = line.split(",").map((p) => p.trim());
+        const sku = (parts[0] || "").toUpperCase();
+        const name = parts[1] || "";
+        const size = parts[2] || "";
+        const hsn = parts[3] || "7308";
+        const unitRaw = (parts[4] || "NOS").toUpperCase();
+        const catRaw = (parts[5] || "FINISHED").toUpperCase();
+        const rateRaw = parts[6] ?? "0";
+        const minRaw = parts[7] ?? "0";
+        const openRaw = parts[8] ?? "0";
+        const godownLocation = parts[9] || "";
+
+        const rowErrors: string[] = [];
+        if (!sku) rowErrors.push("SKU required");
+        if (!name || name.length < 2) rowErrors.push("Name required (min 2 chars)");
+        if (sku && existingSkus.has(sku)) rowErrors.push("SKU already exists");
+        if (sku && seenSkus.has(sku)) rowErrors.push("Duplicate SKU in CSV");
+        if (sku) seenSkus.add(sku);
+        if (!validUnits.has(unitRaw)) rowErrors.push(`Invalid unit "${unitRaw}"`);
+        if (!validCategories.has(catRaw)) rowErrors.push(`Invalid category "${catRaw}"`);
+
+        const defaultRate = Number(rateRaw);
+        const minStockLevel = Number(minRaw);
+        const openingStock = Number(openRaw);
+        if (Number.isNaN(defaultRate) || defaultRate < 0) rowErrors.push("Invalid rate");
+        if (Number.isNaN(minStockLevel) || minStockLevel < 0) rowErrors.push("Invalid min stock");
+        if (Number.isNaN(openingStock) || openingStock < 0) rowErrors.push("Invalid opening stock");
+
+        return {
+          rowNo: idx + 1,
+          sku,
+          name,
+          size,
+          hsn,
+          unit: unitRaw,
+          category: catRaw,
+          defaultRate: Number.isNaN(defaultRate) ? 0 : defaultRate,
+          minStockLevel: Number.isNaN(minStockLevel) ? 0 : minStockLevel,
+          openingStock: Number.isNaN(openingStock) ? 0 : openingStock,
+          godownLocation,
+          error: rowErrors.length > 0 ? rowErrors.join("; ") : null,
+        };
+      });
+  }, [csvText, products]);
+
   // Submit CSV Import
   const handleImportCSV = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingImport) return;
     setErrorMsg(null);
+    setImportSummary(null);
     setSubmittingImport(true);
     try {
-      // Parse CSV lines: sku,name,size,hsn,unit,category,defaultRate,minStockLevel,openingStock,godownLocation
-      const lines = csvText.trim().split("\n").filter(Boolean);
-      if (lines.length === 0) {
+      const validRows = importPreview.filter((r) => !r.error);
+      if (importPreview.length === 0) {
         throw new Error("CSV text is empty");
       }
-
-      const rows = lines.map((line) => {
-        const parts = line.split(",").map((p) => p.trim());
-        return {
-          sku: parts[0] || "",
-          name: parts[1] || "",
-          size: parts[2] || "",
-          hsn: parts[3] || "7308",
-          unit: parts[4] || "NOS",
-          category: parts[5] || "FINISHED",
-          defaultRate: Number(parts[6]) || 0,
-          minStockLevel: Number(parts[7]) || 0,
-          openingStock: Number(parts[8]) || 0,
-          godownLocation: parts[9] || "",
-        };
-      });
+      if (validRows.length === 0) {
+        throw new Error("Fix highlighted CSV row errors before importing");
+      }
 
       const res = await fetch("/api/godown/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rows }),
+        body: JSON.stringify({ rows: validRows }),
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
         throw new Error(json.error || "Import failed");
       }
-      alert(`Import successful! ${json.data.imported} items imported, ${json.data.skipped} skipped.`);
-      setShowImportModal(false);
+      setImportSummary({
+        imported: json.data.imported,
+        skipped: json.data.skipped,
+        errors: Array.isArray(json.data.errors) ? json.data.errors : [],
+      });
       setCsvText("");
       fetchProducts();
     } catch (err: unknown) {
@@ -355,6 +528,24 @@ export default function GodownPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <button
+            onClick={() => {
+              setErrorMsg(null);
+              setStockInForm({
+                productId: products[0]?.productId || "",
+                type: "PURCHASE",
+                qty: "",
+                note: "",
+              });
+              setShowStockInModal(true);
+            }}
+            disabled={products.length === 0}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold text-xs shadow-sm transition"
+          >
+            <PackagePlus className="w-4 h-4" />
+            <span>Add Stock</span>
+          </button>
+
+          <button
             onClick={() => handleOpenMovements()}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs shadow-sm transition"
           >
@@ -370,11 +561,28 @@ export default function GodownPage() {
             <span>Export CSV</span>
           </button>
 
+          <a
+            href={`/api/godown/report?format=pdf${
+              selectedCategory === "FINISHED" || selectedCategory === "RAW"
+                ? `&category=${selectedCategory}`
+                : ""
+            }${selectedCategory === "LOW_STOCK" ? "&lowStockOnly=true" : ""}${
+              search.trim() ? `&search=${encodeURIComponent(search.trim())}` : ""
+            }`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs shadow-sm transition"
+          >
+            <FileText className="w-4 h-4 text-rose-600" />
+            <span>PDF Report</span>
+          </a>
+
           {isAdmin && (
             <>
               <button
                 onClick={() => {
                   setErrorMsg(null);
+                  setImportSummary(null);
                   setShowImportModal(true);
                 }}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs shadow-sm transition"
@@ -600,17 +808,43 @@ export default function GodownPage() {
                     </td>
 
                     <td className="px-3 py-3 text-right">
-                      <span className={`font-mono font-bold text-sm px-2 py-0.5 rounded ${
-                        p.available > 0 
-                          ? "text-emerald-700 bg-emerald-50 border border-emerald-200" 
-                          : "text-red-700 bg-red-50 border border-red-200"
-                      }`}>
-                        {p.available} {p.unit}
+                      <span
+                        className={`inline-flex items-center gap-1 font-mono font-bold text-sm px-2 py-0.5 rounded ${
+                          p.isLowStock || p.available <= 0
+                            ? "text-red-700 bg-red-50 border border-red-200"
+                            : "text-emerald-700 bg-emerald-50 border border-emerald-200"
+                        }`}
+                      >
+                        <span>
+                          {p.available} {p.unit}
+                        </span>
+                        {p.isLowStock && (
+                          <span className="text-[10px] font-bold uppercase tracking-tight px-1 rounded bg-red-600 text-white">
+                            Low
+                          </span>
+                        )}
                       </span>
                     </td>
 
                     <td className="px-4 py-3 text-center">
                       <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          onClick={() => {
+                            setErrorMsg(null);
+                            setStockInForm({
+                              productId: p.productId,
+                              type: "PURCHASE",
+                              qty: "",
+                              note: "",
+                            });
+                            setShowStockInModal(true);
+                          }}
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-slate-100 transition"
+                          title="Add Stock (Purchase / Production)"
+                        >
+                          <PackagePlus className="w-4 h-4" />
+                        </button>
+
                         <button
                           onClick={() => handleOpenMovements(p)}
                           className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-slate-100 transition"
@@ -618,24 +852,52 @@ export default function GodownPage() {
                         >
                           <History className="w-4 h-4" />
                         </button>
+
                         {isAdmin && (
-                          <button
-                            onClick={() => {
-                              setErrorMsg(null);
-                              setAdjustForm({
-                                productId: p.productId,
-                                type: "ADJUSTMENT_IN",
-                                qty: "",
-                                reason: "",
-                                note: "",
-                              });
-                              setShowAdjustModal(true);
-                            }}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-slate-100 transition"
-                            title="Adjust Stock"
-                          >
-                            <SlidersHorizontal className="w-4 h-4" />
-                          </button>
+                          <>
+                            <button
+                              onClick={() => {
+                                setErrorMsg(null);
+                                setEditForm({
+                                  productId: p.productId,
+                                  sku: p.sku,
+                                  name: p.name,
+                                  size: p.size || "",
+                                  hsn: p.hsn || "7308",
+                                  unit: p.unit,
+                                  category: p.category,
+                                  defaultRate: String(p.defaultRate ?? 0),
+                                  gstPercent: String(p.gstPercent ?? 18),
+                                  minStockLevel: String(p.minStockLevel ?? 0),
+                                  godownLocation: p.godownLocation || "",
+                                  isActive: p.isActive,
+                                });
+                                setShowEditModal(true);
+                              }}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-slate-100 transition"
+                              title="Edit Product Master"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+
+                            <button
+                              onClick={() => {
+                                setErrorMsg(null);
+                                setAdjustForm({
+                                  productId: p.productId,
+                                  type: "ADJUSTMENT_IN",
+                                  qty: "",
+                                  reason: "",
+                                  note: "",
+                                });
+                                setShowAdjustModal(true);
+                              }}
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-amber-600 hover:bg-slate-100 transition"
+                              title="Adjust Stock"
+                            >
+                              <SlidersHorizontal className="w-4 h-4" />
+                            </button>
+                          </>
                         )}
                       </div>
                     </td>
@@ -1129,6 +1391,21 @@ export default function GodownPage() {
             )}
 
             <form onSubmit={handleImportCSV} className="mt-4 space-y-3 text-xs">
+              {importSummary && (
+                <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 space-y-1">
+                  <p className="font-semibold">
+                    Import complete: {importSummary.imported} imported, {importSummary.skipped} skipped.
+                  </p>
+                  {importSummary.errors.length > 0 && (
+                    <ul className="list-disc pl-4 text-red-700">
+                      {importSummary.errors.map((err, i) => (
+                        <li key={i}>{err}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
               <div>
                 <p className="text-slate-500 mb-2 leading-relaxed">
                   Enter comma-separated values on each line in this exact format:<br />
@@ -1137,14 +1414,69 @@ export default function GodownPage() {
                   </code>
                 </p>
                 <textarea
-                  rows={8}
-                  required
-                  placeholder={`SP-900-600,Shuttering Plate 900x600,900x600 mm,7308,NOS,FINISHED,450,50,100,Shed 1\nCP-30,Cuplock Standard 3.0 m,3.0 m,7308,NOS,FINISHED,620,30,50,Shed 2`}
+                  rows={6}
+                  placeholder={`SKU-001,Product Name,Size spec,7308,NOS,FINISHED,450,50,100,Shed 1`}
                   value={csvText}
-                  onChange={(e) => setCsvText(e.target.value)}
+                  onChange={(e) => {
+                    setCsvText(e.target.value);
+                    if (importSummary) setImportSummary(null);
+                  }}
                   className="w-full font-mono text-xs p-3 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
+
+              {importPreview.length > 0 && (
+                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <span className="font-semibold text-slate-700">
+                      Preview ({importPreview.length} rows)
+                    </span>
+                    <span className="text-[11px] font-medium">
+                      <span className="text-emerald-700">
+                        {importPreview.filter((r) => !r.error).length} valid
+                      </span>
+                      {" · "}
+                      <span className="text-red-600">
+                        {importPreview.filter((r) => r.error).length} invalid
+                      </span>
+                    </span>
+                  </div>
+                  <div className="max-h-44 overflow-auto">
+                    <table className="w-full text-left border-collapse text-[11px]">
+                      <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                        <tr>
+                          <th className="px-2 py-1.5">#</th>
+                          <th className="px-2 py-1.5">SKU</th>
+                          <th className="px-2 py-1.5">Name</th>
+                          <th className="px-2 py-1.5">Unit / Cat</th>
+                          <th className="px-2 py-1.5 text-right">Opening</th>
+                          <th className="px-2 py-1.5">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {importPreview.map((r) => (
+                          <tr key={r.rowNo} className={r.error ? "bg-red-50/50" : ""}>
+                            <td className="px-2 py-1.5 text-slate-400">{r.rowNo}</td>
+                            <td className="px-2 py-1.5 font-mono font-semibold">{r.sku || "-"}</td>
+                            <td className="px-2 py-1.5">{r.name || "-"}</td>
+                            <td className="px-2 py-1.5">
+                              {r.unit} / {r.category}
+                            </td>
+                            <td className="px-2 py-1.5 text-right font-mono">{r.openingStock}</td>
+                            <td className="px-2 py-1.5">
+                              {r.error ? (
+                                <span className="text-red-600 font-semibold">{r.error}</span>
+                              ) : (
+                                <span className="text-emerald-700 font-semibold">Valid</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
               <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
                 <button
@@ -1152,15 +1484,277 @@ export default function GodownPage() {
                   onClick={() => setShowImportModal(false)}
                   className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-semibold"
                 >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingImport || importPreview.filter((r) => !r.error).length === 0}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold flex items-center gap-1.5 shadow"
+                >
+                  {submittingImport && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Import Valid Rows ({importPreview.filter((r) => !r.error).length})</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 6: Add Stock Entry (Purchase / Production / Return) */}
+      {showStockInModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <PackagePlus className="w-5 h-5 text-emerald-600" />
+                <span>Add Stock to Godown</span>
+              </h2>
+              <button
+                onClick={() => setShowStockInModal(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {errorMsg && (
+              <div className="mt-3 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                {errorMsg}
+              </div>
+            )}
+
+            <form onSubmit={handleStockIn} className="mt-4 space-y-3.5 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Select Product *</label>
+                <select
+                  required
+                  value={stockInForm.productId}
+                  onChange={(e) => setStockInForm({ ...stockInForm, productId: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white font-medium"
+                >
+                  <option value="">-- Choose Product --</option>
+                  {products.map((p) => (
+                    <option key={p.productId} value={p.productId}>
+                      {p.sku} - {p.name} (On Hand: {p.onHand} {p.unit})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Entry Type *</label>
+                <select
+                  value={stockInForm.type}
+                  onChange={(e) => setStockInForm({ ...stockInForm, type: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white font-medium"
+                >
+                  <option value="PURCHASE">Purchase Inward</option>
+                  <option value="PRODUCTION">In-House Production Completed</option>
+                  <option value="RETURN">Customer / Site Return</option>
+                  <option value="OPENING">Opening Stock Entry</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Quantity *</label>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="any"
+                  required
+                  placeholder="Enter quantity to add"
+                  value={stockInForm.qty}
+                  onChange={(e) => setStockInForm({ ...stockInForm, qty: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono font-bold text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Remarks / Challan / Batch Note</label>
+                <input
+                  type="text"
+                  placeholder="Optional reference note"
+                  value={stockInForm.note}
+                  onChange={(e) => setStockInForm({ ...stockInForm, note: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowStockInModal(false)}
+                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-semibold"
+                >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={submittingImport}
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold flex items-center gap-1.5 shadow"
+                  disabled={submittingStockIn}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5 shadow"
                 >
-                  {submittingImport && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Import Data</span>
+                  {submittingStockIn && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Save Stock Entry</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 7: Edit Product Master (Admin Only) */}
+      {showEditModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl border border-slate-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <Pencil className="w-5 h-5 text-indigo-600" />
+                <span>Edit Product ({editForm.sku})</span>
+              </h2>
+              <button
+                onClick={() => setShowEditModal(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {errorMsg && (
+              <div className="mt-3 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+                {errorMsg}
+              </div>
+            )}
+
+            <form onSubmit={handleEditProduct} className="mt-4 space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">SKU</label>
+                  <input
+                    type="text"
+                    readOnly
+                    value={editForm.sku}
+                    className="w-full px-3 py-2 border border-slate-200 bg-slate-50 rounded-lg uppercase font-mono font-semibold text-slate-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Category *</label>
+                  <select
+                    value={editForm.category}
+                    onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="FINISHED">Finished Goods</option>
+                    <option value="RAW">Raw Material</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Product Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Size / Spec</label>
+                  <input
+                    type="text"
+                    value={editForm.size}
+                    onChange={(e) => setEditForm({ ...editForm, size: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">HSN Code</label>
+                  <input
+                    type="text"
+                    value={editForm.hsn}
+                    onChange={(e) => setEditForm({ ...editForm, hsn: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Unit *</label>
+                  <select
+                    value={editForm.unit}
+                    onChange={(e) => setEditForm({ ...editForm, unit: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="NOS">NOS</option>
+                    <option value="KG">KG</option>
+                    <option value="MTR">MTR</option>
+                    <option value="SET">SET</option>
+                    <option value="SQM">SQM</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Default Rate (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={editForm.defaultRate}
+                    onChange={(e) => setEditForm({ ...editForm, defaultRate: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">GST (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="28"
+                    value={editForm.gstPercent}
+                    onChange={(e) => setEditForm({ ...editForm, gstPercent: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Min Stock Alert</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editForm.minStockLevel}
+                    onChange={(e) => setEditForm({ ...editForm, minStockLevel: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Godown Location</label>
+                <input
+                  type="text"
+                  value={editForm.godownLocation}
+                  onChange={(e) => setEditForm({ ...editForm, godownLocation: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div className="pt-4 flex items-center justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowEditModal(false)}
+                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingEdit}
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold flex items-center gap-1.5 shadow"
+                >
+                  {submittingEdit && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Save Changes</span>
                 </button>
               </div>
             </form>

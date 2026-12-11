@@ -157,10 +157,10 @@ export default function GlobalSearch() {
 
       {/* Modal / Dropdown Backdrop & Popup */}
       {open && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-start justify-center pt-8 sm:pt-20 px-3">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-start justify-center p-0 sm:pt-20 sm:px-3">
           <div
             ref={containerRef}
-            className="w-full max-w-2xl bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh] animate-in fade-in zoom-in-95 duration-150"
+            className="w-full max-w-2xl bg-white shadow-2xl border-0 sm:border sm:border-slate-200 overflow-hidden flex flex-col h-full sm:h-auto sm:max-h-[85vh] rounded-none sm:rounded-xl animate-in fade-in zoom-in-95 duration-150"
           >
             {/* Search Input Bar */}
             <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-200 bg-slate-50">

@@ -4,6 +4,8 @@ import { User } from "@/models/User";
 import { Counter } from "@/models/Counter";
 import { LoginAttempt } from "@/models/LoginAttempt";
 import { updateSettingsSchema } from "@/lib/validators/settings";
+import { loginSchema } from "@/lib/validators/auth";
+import { formatCompanyConfig } from "@/lib/pdf/companyConfig";
 
 describe("Phase 1 Core Verification", () => {
   describe("1. Password Hashing and Security", () => {
@@ -163,7 +165,7 @@ describe("Phase 1 Core Verification", () => {
         city: "Chandigarh",
         state: "Chandigarh",
         pincode: "160002",
-        gstin: "04AAAAA0000A1Z5",
+        gstin: "22ABCDE1234F1Z5",
         phone: "+91 98765 43210",
         email: "admin@acme.com",
         defaultGstPercent: 18,
@@ -207,6 +209,49 @@ describe("Phase 1 Core Verification", () => {
       expect(filterDocTransport("quotation", shipping)).toBeNull();
       expect(filterDocTransport("invoice", shipping)).toBe("VRL Logistics");
       expect(filterDocTransport("challan", shipping)).toBe("VRL Logistics");
+    });
+  });
+
+  describe("9. Username or Email Login Schema & Dynamic Settings Config", () => {
+    it("accepts both email and username in loginSchema", () => {
+      expect(loginSchema.safeParse({ email: "admin@company.com", password: "Password@123" }).success).toBe(true);
+      expect(loginSchema.safeParse({ email: "ramesh.sales", password: "Password@123" }).success).toBe(true);
+      expect(loginSchema.safeParse({ email: "a", password: "Password@123" }).success).toBe(false);
+    });
+
+    it("formats company config dynamically from Settings without hardcoded defaults", () => {
+      const config = formatCompanyConfig({
+        companyName: "Sunrise Engineering Pvt Ltd",
+        city: "Ludhiana",
+        state: "Punjab",
+        gstin: "03ABCDE1234F1Z2",
+        bankName: "SBI",
+        accountNo: "1234567890",
+        ifsc: "SBIN0001234",
+      });
+
+      expect(config.name).toBe("Sunrise Engineering Pvt Ltd");
+      expect(config.bankDetails).toContain("SBI");
+      expect(formatCompanyConfig({}).name).toBe("");
+    });
+  });
+
+  describe("10. Middleware Public Exemptions & Route Protection", () => {
+    it("allows /login, /track/*, /api/track/*, and /api/health without session while protecting /dashboard and /api/orders", async () => {
+      const { NextRequest } = await import("next/server");
+      const { middleware } = await import("@/middleware");
+
+      expect(middleware(new NextRequest("http://localhost:3000/login")).status).toBe(200);
+      expect(middleware(new NextRequest("http://localhost:3000/track/abc123token")).status).toBe(200);
+      expect(middleware(new NextRequest("http://localhost:3000/api/track/abc123token")).status).toBe(200);
+      expect(middleware(new NextRequest("http://localhost:3000/api/health")).status).toBe(200);
+
+      const dashRes = middleware(new NextRequest("http://localhost:3000/dashboard"));
+      expect(dashRes.status).toBe(307);
+      expect(dashRes.headers.get("location")).toContain("/login");
+
+      const apiRes = middleware(new NextRequest("http://localhost:3000/api/orders"));
+      expect(apiRes.status).toBe(401);
     });
   });
 });

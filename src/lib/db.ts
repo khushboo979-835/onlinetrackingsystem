@@ -16,6 +16,7 @@ import "@/models/Product";
 import "@/models/StockMovement";
 import "@/models/Shipment";
 import "@/models/ScanLog";
+import "@/models/IdempotencyKey";
 
 try {
   dns.setServers(["8.8.8.8", "1.1.1.1"]);

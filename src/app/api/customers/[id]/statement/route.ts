@@ -45,11 +45,11 @@ export async function GET(req: NextRequest, props: RouteParams) {
       return notFoundResponse("Customer not found");
     }
 
-    // Fetch all non-cancelled orders for this party
+    // Fetch all active/completed orders (exclude cancelled and lost, matching Party 360 totals)
     const orders = await Order.find({
       customerId: customer._id,
       ...ownerScope(user),
-      status: { $ne: "CANCELLED" },
+      status: { $nin: ["CANCELLED", "LOST"] },
     }).lean();
 
     const orderIds = orders.map((o) => o._id);

@@ -30,8 +30,15 @@ export async function GET(req: NextRequest) {
     const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const regex = new RegExp(escaped, "i");
 
-    // Phone digits search (handles +91, spaces, last 4-5 digits)
-    const phoneDigits = q.replace(/\D/g, "");
+    // Phone digits search (handles +91, 0-prefix, spaces, last 4-5 digits)
+    const rawDigits = q.replace(/\D/g, "");
+    const hasPlus91 = /^\s*\+91/.test(q) || (rawDigits.length === 12 && rawDigits.startsWith("91"));
+    const phoneDigits =
+      hasPlus91 && rawDigits.startsWith("91") && rawDigits.length >= 4
+        ? rawDigits.slice(2)
+        : rawDigits.length === 11 && rawDigits.startsWith("0")
+        ? rawDigits.slice(1)
+        : rawDigits;
     const phoneRegex = phoneDigits.length >= 2 ? new RegExp(phoneDigits) : regex;
 
     // Search Parties within ownerScope
@@ -41,6 +48,7 @@ export async function GET(req: NextRequest) {
         { name: regex },
         { contactPerson: regex },
         { phone: phoneRegex },
+        { whatsapp: phoneRegex },
         { gstin: regex },
         { city: regex },
       ],

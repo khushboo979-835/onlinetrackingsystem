@@ -1,4 +1,4 @@
-import { renderToBuffer } from "@react-pdf/renderer";
+import { renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 import React from "react";
 import { PartyStatementDocument, StatementEntry } from "./StatementTemplate";
 import { CompanyConfig, formatCompanyConfig } from "./companyConfig";
@@ -40,9 +40,8 @@ export async function generateStatementPdf(options: GenerateStatementOptions): P
     openingBalance: options.openingBalance,
     closingBalance: options.closingBalance,
     entries: options.entries,
-  });
+  }) as React.ReactElement<DocumentProps>;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const buffer = await renderToBuffer(element as any);
+  const buffer = await renderToBuffer(element);
   return Buffer.from(buffer);
 }

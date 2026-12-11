@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { numberToIndianWords } from "@/lib/amountInWords";
+import { generateOrderPdf } from "@/lib/pdf/generatePdf";
+import { generateStatementPdf } from "@/lib/pdf/generateStatementPdf";
+import { formatCompanyConfig } from "@/lib/pdf/companyConfig";
 
 describe("Indian Number to Words Conversion", () => {
   it("should convert thousands correctly", () => {
@@ -85,5 +88,99 @@ describe("Public Tracking Data Wall Privacy Contract", () => {
     expect(publicView).not.toHaveProperty("balance");
     expect(publicView).not.toHaveProperty("notes");
     expect(publicView.quotationNo).toBe("QT/2627/0001");
+  });
+});
+
+describe("PDF Buffer Generation with NotoSans (Rupee Symbol & Pagination)", () => {
+  const company = formatCompanyConfig({
+    companyName: "Precision Formwork India Pvt Ltd",
+    address: "Plot 42, Industrial Focal Point",
+    city: "Ludhiana",
+    state: "Punjab",
+    pincode: "141010",
+    gstin: "03ABCDE1234F1Z2",
+    phone: "+91 98111 22233",
+    email: "sales@precisionformwork.example",
+    bankName: "HDFC Bank",
+    accountNo: "998877665544",
+    ifsc: "HDFC0000123",
+    branch: "Ludhiana Main",
+  });
+
+  const customer = {
+    name: "Skyline Infra Projects",
+    contactPerson: "Anil Mehta",
+    phone: "9876543210",
+    address: "Sector 17",
+    city: "Chandigarh",
+    state: "Chandigarh",
+    gstin: "04XYZAB1234C1Z9",
+  };
+
+  it("generates a valid multi-page Quotation PDF for 28 items without error", async () => {
+    const items = Array.from({ length: 28 }, (_, i) => ({
+      description: `Shuttering Plate Type ${i + 1}`,
+      size: "900x600 mm",
+      hsn: "7308",
+      qty: 10,
+      unit: "NOS",
+      rate: 450,
+      amount: 4500,
+    }));
+
+    const buffer = await generateOrderPdf({
+      type: "quotation",
+      order: {
+        quotationNo: "QT/2627/0001",
+        quotationDate: new Date("2026-12-01T10:00:00Z"),
+        validTill: new Date("2026-12-16T10:00:00Z"),
+        items,
+        subtotal: 126000,
+        discountPercent: 0,
+        discountAmount: 0,
+        gstPercent: 18,
+        gstAmount: 22680,
+        freight: 0,
+        roundOff: 0,
+        grandTotal: 148680,
+      },
+      customer,
+      company,
+    });
+
+    expect(Buffer.isBuffer(buffer)).toBe(true);
+    expect(buffer.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    expect(buffer.length).toBeGreaterThan(5000);
+  });
+
+  it("generates a valid Party Statement PDF buffer with Rupee totals", async () => {
+    const buffer = await generateStatementPdf({
+      customer,
+      company,
+      openingBalance: 10000,
+      closingBalance: 45000,
+      entries: [
+        {
+          date: new Date("2026-12-01T10:00:00Z"),
+          reference: "QT/2627/0001",
+          description: "Order Booked (ADVANCE)",
+          debit: 50000,
+          credit: 0,
+          runningBalance: 60000,
+        },
+        {
+          date: new Date("2026-12-02T10:00:00Z"),
+          reference: "UTR123456",
+          description: "Payment [UPI]",
+          debit: 0,
+          credit: 15000,
+          runningBalance: 45000,
+        },
+      ],
+    });
+
+    expect(Buffer.isBuffer(buffer)).toBe(true);
+    expect(buffer.subarray(0, 5).toString("ascii")).toBe("%PDF-");
+    expect(buffer.length).toBeGreaterThan(3000);
   });
 });

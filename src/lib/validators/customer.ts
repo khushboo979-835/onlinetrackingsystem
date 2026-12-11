@@ -46,7 +46,7 @@ export const customerSchema = z.object({
     .toUpperCase()
     .optional()
     .refine((val) => !val || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(val), {
-      message: "Please enter a valid GSTIN format (e.g. 04AAAAA0000A1Z5)",
+      message: "Please enter a valid GSTIN format (e.g. 22ABCDE1234F1Z5)",
     }),
   notes: z.string().trim().optional(),
   ownerId: z.string().optional(), // Allowed for admin only

@@ -13,6 +13,79 @@ export const STAGE_ORDER: OrderStage[] = [
   "DELIVERED",
 ];
 
+export type DerivedItemStatus =
+  | "NOT_STARTED"
+  | "IN_PRODUCTION"
+  | "READY"
+  | "PARTLY_DISPATCHED"
+  | "DISPATCHED";
+
+/**
+ * Derives item status strictly from ordered, produced, and dispatched quantities.
+ */
+export function deriveItemStatus(
+  qty: number,
+  producedQty: number = 0,
+  dispatchedQty: number = 0
+): DerivedItemStatus {
+  const ordered = Math.max(0, qty);
+  const produced = Math.max(0, producedQty);
+  const dispatched = Math.max(0, dispatchedQty);
+
+  if (ordered > 0 && dispatched >= ordered - 0.001) {
+    return "DISPATCHED";
+  }
+  if (dispatched > 0) {
+    return "PARTLY_DISPATCHED";
+  }
+  if (ordered > 0 && produced >= ordered - 0.001) {
+    return "READY";
+  }
+  if (produced > 0) {
+    return "IN_PRODUCTION";
+  }
+  return "NOT_STARTED";
+}
+
+export interface ShipmentStageCheck {
+  status: "DISPATCHED" | "IN_TRANSIT" | "DELIVERED";
+}
+
+/**
+ * Derives order stage from item dispatch progress and shipment statuses:
+ * - DELIVERED only when ALL items are fully dispatched AND all shipments (at least 1) are DELIVERED.
+ * - SHIPPING whenever at least one shipment exists.
+ */
+export function recomputeOrderStageFromDelivery(
+  items: Array<{ qty: number; dispatchedQty?: number }>,
+  shipments: ShipmentStageCheck[],
+  currentStage: OrderStage
+): OrderStage {
+  if (!shipments || shipments.length === 0) {
+    return currentStage;
+  }
+
+  const allItemsDispatched =
+    items.length > 0 &&
+    items.every((it) => (it.dispatchedQty || 0) >= (it.qty || 0) - 0.001);
+  const allShipmentsDelivered = shipments.every((s) => s.status === "DELIVERED");
+
+  if (allItemsDispatched && allShipmentsDelivered) {
+    return "DELIVERED";
+  }
+
+  if (
+    currentStage === "QUOTATION" ||
+    currentStage === "ADVANCE" ||
+    currentStage === "MANUFACTURING" ||
+    currentStage === "SHIPPING"
+  ) {
+    return "SHIPPING";
+  }
+
+  return currentStage;
+}
+
 export interface StageValidationResult {
   valid: boolean;
   message?: string;
@@ -28,7 +101,8 @@ export function validateStageTransition(
   targetStage: OrderStage,
   order: IOrder,
   payments: StagePaymentInfo[] = [],
-  userRole: "admin" | "staff" = "staff"
+  userRole: "admin" | "staff" = "staff",
+  overrideReason?: string
 ): StageValidationResult {
   const currentStage = order.stage;
   const currentIndex = STAGE_ORDER.indexOf(currentStage);
@@ -74,10 +148,25 @@ export function validateStageTransition(
     }
 
     case "MANUFACTURING": {
-      // Advance recorded. Check if advance meets required percent
+      // Block Manufacturing without any advance payment unless admin overrides with a reason
       const totalAdvance = payments
         .filter((p) => p.type === "ADVANCE")
         .reduce((sum, p) => sum + p.amount, 0);
+
+      if (totalAdvance <= 0) {
+        if (userRole === "admin" && overrideReason?.trim()) {
+          return {
+            valid: true,
+            warning: `Admin override without advance payment: ${overrideReason.trim()}`,
+            suggestedFollowUpDays: 2,
+          };
+        }
+        return {
+          valid: false,
+          message:
+            "At least one Advance Payment is required before starting MANUFACTURING (or Admin override with reason).",
+        };
+      }
 
       const requiredPercent = order.advanceRequiredPercent || 50;
       const requiredAmount = (order.grandTotal * requiredPercent) / 100;

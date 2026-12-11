@@ -213,7 +213,7 @@ describe("Phase 4: Godown & Stock Management Verification", () => {
   });
 
   describe("4. Low Stock Alert Calculation", () => {
-    it("flags isLowStock when onHand is equal to or less than minStockLevel", async () => {
+    it("flags isLowStock when available is equal to or less than minStockLevel (even if onHand > min)", async () => {
       const mockProductId = new mongoose.Types.ObjectId();
       vi.spyOn(Product, "find").mockReturnValue({
         sort: () => ({
@@ -231,22 +231,65 @@ describe("Phase 4: Godown & Stock Management Verification", () => {
         }),
       } as unknown as ReturnType<typeof Product.find>);
 
-      // On hand is 40 <= minStockLevel 50
+      // Available 40 (onHand 100 - reserved 60) <= minStockLevel 50 -> triggers low stock
       vi.spyOn(StockMovement, "aggregate").mockResolvedValue([
         {
           _id: mockProductId,
-          positiveQty: 40,
+          positiveQty: 100,
           negativeQty: 0,
         },
       ]);
-      vi.spyOn(Order, "aggregate").mockResolvedValue([]);
+      vi.spyOn(Order, "aggregate").mockResolvedValue([
+        {
+          _id: mockProductId,
+          totalReserved: 60,
+        },
+      ]);
 
       const summary = await getProductsStockSummary({ productIds: [mockProductId.toString()] });
+      expect(summary[0].onHand).toBe(100);
+      expect(summary[0].reserved).toBe(60);
+      expect(summary[0].available).toBe(40);
       expect(summary[0].isLowStock).toBe(true);
+    });
+
+    it("releases reserved stock automatically when an order is excluded (e.g. cancelled)", async () => {
+      const mockProductId = new mongoose.Types.ObjectId();
+
+      vi.spyOn(Product, "find").mockReturnValue({
+        sort: () => ({
+          lean: () => Promise.resolve([
+            {
+              _id: mockProductId,
+              sku: "SP-900-600",
+              name: "Shuttering Plate",
+              unit: "NOS",
+              category: "FINISHED",
+              defaultRate: 450,
+              minStockLevel: 20,
+              isActive: true,
+            },
+          ]),
+        }),
+      } as unknown as ReturnType<typeof Product.find>);
+
+      vi.spyOn(StockMovement, "aggregate").mockResolvedValue([
+        { _id: mockProductId, positiveQty: 100, negativeQty: 0 },
+      ]);
+
+      const orderAggSpy = vi.spyOn(Order, "aggregate").mockResolvedValue([]);
+      const summary = await getProductsStockSummary({ productIds: [mockProductId.toString()] });
+
+      expect(orderAggSpy).toHaveBeenCalledTimes(1);
+      const pipeline = orderAggSpy.mock.calls[0][0] as unknown as Array<Record<string, unknown>>;
+      const matchStage = pipeline[0]?.$match as Record<string, unknown>;
+      expect(matchStage?.status).toBe("OPEN");
+      expect(summary[0].reserved).toBe(0);
+      expect(summary[0].available).toBe(100);
     });
   });
 
-  describe("5. Data Wall for Stock Reservations", () => {
+  describe("5. Data Wall for Stock Reservations & PDF Report", () => {
     it("retrieves party reservations for admin inspection", async () => {
       const mockProductId = new mongoose.Types.ObjectId();
       const mockCustomerId = new mongoose.Types.ObjectId();
@@ -280,6 +323,131 @@ describe("Phase 4: Godown & Stock Management Verification", () => {
       expect(reservations[0].customerName).toBe("Patel Builders");
       expect(reservations[0].quotationNo).toBe("QT/2627/0001");
       expect(reservations[0].reservedQty).toBe(40); // 50 - 10
+    });
+
+    it("renders a valid Godown Stock PDF report buffer", async () => {
+      const React = await import("react");
+      const { renderToBuffer } = await import("@react-pdf/renderer");
+      const { GodownReportDocument } = await import("@/lib/pdf/GodownReportTemplate");
+
+      const element = React.createElement(GodownReportDocument, {
+        company: {
+          name: "Test Steel Industries",
+          address: "Industrial Area Phase II",
+          city: "Chandigarh",
+          state: "Chandigarh",
+          pincode: "160002",
+          gstin: "04AABCT1234F1Z5",
+          phone: "9876543210",
+          email: "info@teststeel.example",
+          bankName: "HDFC Bank",
+          accountNo: "1234567890",
+          ifsc: "HDFC0000123",
+          branch: "Sector 17",
+          upiId: "test@hdfcbank",
+          bankDetails: "Bank: HDFC Bank | A/C: 1234567890 | IFSC: HDFC0000123",
+        },
+        products: [
+          {
+            productId: "p1",
+            sku: "SP-900-600",
+            name: "Shuttering Plate 900x600",
+            size: "900x600 mm",
+            hsn: "7308",
+            unit: "NOS",
+            category: "FINISHED",
+            defaultRate: 450,
+            gstPercent: 18,
+            minStockLevel: 50,
+            godownLocation: "Shed 1",
+            isActive: true,
+            onHand: 130,
+            reserved: 40,
+            available: 90,
+            isLowStock: false,
+          },
+        ],
+        filterLabel: "All Active Items",
+      });
+
+      const buffer = await renderToBuffer(
+        element as unknown as React.ReactElement<import("@react-pdf/renderer").DocumentProps>
+      );
+      expect(buffer.subarray(0, 5).toString("utf-8")).toBe("%PDF-");
+    });
+  });
+
+  describe("6. Concurrent Dispatch Oversell Protection", () => {
+    it("serializes two parallel dispatches of 60 against 100 on hand so stock never goes negative", async () => {
+      const mockProductId = new mongoose.Types.ObjectId();
+      const mockUserId = new mongoose.Types.ObjectId();
+
+      const currentPositive = 100;
+      let currentNegative = 0;
+
+      vi.spyOn(Product, "find").mockReturnValue({
+        sort: () => ({
+          lean: () =>
+            Promise.resolve([
+              {
+                _id: mockProductId,
+                sku: "SP-CONC",
+                name: "Shuttering Plate",
+                unit: "NOS",
+                category: "FINISHED",
+                defaultRate: 450,
+                minStockLevel: 10,
+                isActive: true,
+              },
+            ]),
+        }),
+      } as unknown as ReturnType<typeof Product.find>);
+
+      vi.spyOn(StockMovement, "aggregate").mockImplementation((() =>
+        Promise.resolve([
+          {
+            _id: mockProductId,
+            positiveQty: currentPositive,
+            negativeQty: currentNegative,
+          },
+        ])
+      ) as unknown as typeof StockMovement.aggregate);
+
+      vi.spyOn(Order, "aggregate").mockResolvedValue([]);
+
+      vi.spyOn(StockMovement.prototype, "save").mockImplementation(async function (
+        this: InstanceType<typeof StockMovement>
+      ) {
+        await new Promise((r) => setTimeout(r, 15));
+        if (this.type === "DISPATCH") {
+          currentNegative += this.qty;
+        }
+        return this;
+      });
+
+      const [res1, res2] = await Promise.allSettled([
+        recordStockMovement({
+          productId: mockProductId,
+          type: "DISPATCH",
+          qty: 60,
+          byUserId: mockUserId,
+          note: "Parallel Dispatch 1",
+        }),
+        recordStockMovement({
+          productId: mockProductId,
+          type: "DISPATCH",
+          qty: 60,
+          byUserId: mockUserId,
+          note: "Parallel Dispatch 2",
+        }),
+      ]);
+
+      expect(res1.status).toBe("fulfilled");
+      expect(res2.status).toBe("rejected");
+      if (res2.status === "rejected") {
+        expect((res2.reason as Error).message).toContain("Only 40");
+      }
+      expect(currentPositive - currentNegative).toBe(40);
     });
   });
 });

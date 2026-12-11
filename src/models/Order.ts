@@ -12,6 +12,7 @@ export interface IOrderItem {
   qty: number;
   unit: string;
   rate: number;
+  gstPercent?: number;
   amount: number;
   producedQty?: number;
   readyQty?: number;
@@ -90,6 +91,11 @@ export interface IOrder extends Document {
   terms?: string;
   notes?: string;
   advanceRequiredPercent: number; // default 50
+  scanSource?: {
+    documentNo?: string;
+    scannedAt?: Date;
+    byUserId?: mongoose.Types.ObjectId;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -104,6 +110,7 @@ const OrderItemSchema = new Schema<IOrderItem>(
     qty: { type: Number, required: true, min: 0.01 },
     unit: { type: String, default: "NOS", trim: true },
     rate: { type: Number, required: true, min: 0 },
+    gstPercent: { type: Number, min: 0, max: 28 },
     amount: { type: Number, required: true, min: 0 },
     producedQty: { type: Number, default: 0 },
     readyQty: { type: Number, default: 0 },
@@ -195,12 +202,18 @@ const OrderSchema = new Schema<IOrder>(
     terms: { type: String, trim: true },
     notes: { type: String, trim: true },
     advanceRequiredPercent: { type: Number, default: 50, min: 0, max: 100 },
+    scanSource: {
+      documentNo: { type: String, trim: true },
+      scannedAt: { type: Date },
+      byUserId: { type: Schema.Types.ObjectId, ref: "User" },
+    },
   },
   { timestamps: true }
 );
 
 OrderSchema.index({ ownerId: 1, stage: 1 });
 OrderSchema.index({ ownerId: 1, nextFollowUpDate: 1 });
+OrderSchema.index({ ownerId: 1, updatedAt: -1 });
 
 export const Order: Model<IOrder> =
   mongoose.models.Order || mongoose.model<IOrder>("Order", OrderSchema);

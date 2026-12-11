@@ -16,6 +16,7 @@ interface StageBarProps {
   currentStage: OrderStage;
   status: "OPEN" | "CANCELLED" | "LOST";
   isAdmin: boolean;
+  version?: number;
   onStageUpdated: () => void;
   onOpenPaymentModal: () => void;
 }
@@ -33,6 +34,7 @@ export default function StageBar({
   currentStage,
   status,
   isAdmin,
+  version,
   onStageUpdated,
   onOpenPaymentModal,
 }: StageBarProps) {
@@ -60,11 +62,38 @@ export default function StageBar({
       const res = await fetch(`/api/orders/${orderId}/stage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetStage: nextStage }),
+        body: JSON.stringify({ targetStage: nextStage, version }),
       });
 
       const json = await res.json();
       if (!res.ok || !json.ok) {
+        if (
+          isAdmin &&
+          nextStage === "MANUFACTURING" &&
+          String(json.error?.message || "").toLowerCase().includes("advance payment")
+        ) {
+          const overrideReason = prompt(
+            "No advance payment is recorded yet. Enter Admin override reason to start Manufacturing:"
+          );
+          if (!overrideReason || !overrideReason.trim()) {
+            throw new Error(json.error?.message || "Advance payment required");
+          }
+          const overrideRes = await fetch(`/api/orders/${orderId}/stage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              targetStage: nextStage,
+              overrideReason: overrideReason.trim(),
+              version,
+            }),
+          });
+          const overrideJson = await overrideRes.json();
+          if (!overrideRes.ok || !overrideJson.ok) {
+            throw new Error(overrideJson.error?.message || "Failed to update stage");
+          }
+          onStageUpdated();
+          return;
+        }
         throw new Error(json.error?.message || "Failed to update stage");
       }
 
@@ -77,7 +106,10 @@ export default function StageBar({
   };
 
   const handleAdminMoveBackward = async (targetStage: OrderStage) => {
-    if (!confirm(`Admin Override: Are you sure you want to move this order back to '${targetStage}'?`)) {
+    const reverseReason = prompt(
+      `Admin Override: Enter reason for moving this order back to '${targetStage}':`
+    );
+    if (!reverseReason || !reverseReason.trim()) {
       return;
     }
 
@@ -88,7 +120,7 @@ export default function StageBar({
       const res = await fetch(`/api/orders/${orderId}/stage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetStage }),
+        body: JSON.stringify({ targetStage, reverseReason: reverseReason.trim(), version }),
       });
 
       const json = await res.json();
@@ -119,6 +151,7 @@ export default function StageBar({
         body: JSON.stringify({
           status: cancelStatus,
           cancelReason: cancelReason.trim(),
+          version,
         }),
       });
 
@@ -143,7 +176,7 @@ export default function StageBar({
       const res = await fetch(`/api/orders/${orderId}/stage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "OPEN" }),
+        body: JSON.stringify({ status: "OPEN", version }),
       });
       const json = await res.json();
       if (json.ok) onStageUpdated();
@@ -162,13 +195,15 @@ export default function StageBar({
             <p className="text-xs text-red-600 mt-0.5">This order has been closed.</p>
           </div>
         </div>
-        <button
-          onClick={handleReopen}
-          disabled={loading}
-          className="px-4 py-2 bg-white hover:bg-slate-50 border border-red-300 rounded-xl text-xs font-semibold text-red-700 shadow-sm transition"
-        >
-          Reopen Order
-        </button>
+        {isAdmin && (
+          <button
+            onClick={handleReopen}
+            disabled={loading}
+            className="px-4 py-2 bg-white hover:bg-slate-50 border border-red-300 rounded-xl text-xs font-semibold text-red-700 shadow-sm transition"
+          >
+            Reopen Order
+          </button>
+        )}
       </div>
     );
   }

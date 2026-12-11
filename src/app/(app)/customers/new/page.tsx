@@ -211,7 +211,7 @@ export default function NewCustomerPage() {
             </label>
             <input
               type="text"
-              placeholder="e.g. 04AAAAA0000A1Z5"
+              placeholder="e.g. 22ABCDE1234F1Z5"
               value={gstin}
               onChange={(e) => setGstin(e.target.value.toUpperCase())}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm uppercase font-mono focus:outline-none focus:ring-2 focus:ring-blue-600"

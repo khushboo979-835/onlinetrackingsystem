@@ -1,5 +1,7 @@
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { connectDB } from "@/lib/db";
+import { User } from "@/models/User";
 import AppNav from "./AppNav";
 import GlobalSearch from "@/components/GlobalSearch";
 
@@ -14,11 +16,24 @@ export default async function AppLayout({
     redirect("/login");
   }
 
+  await connectDB();
+  const dbUser = await User.findById(session.user.id)
+    .select("name email role isActive mustChangePassword")
+    .lean();
+
+  if (!dbUser || !dbUser.isActive) {
+    redirect("/login");
+  }
+
+  if (dbUser.mustChangePassword) {
+    redirect("/change-password");
+  }
+
   const user = {
     id: session.user.id,
-    name: session.user.name,
-    email: session.user.email,
-    role: (session.user.role as "admin" | "staff") || "staff",
+    name: dbUser.name || session.user.name,
+    email: dbUser.email || session.user.email,
+    role: (dbUser.role as "admin" | "staff") || "staff",
   };
 
   return (

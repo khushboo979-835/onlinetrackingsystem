@@ -157,3 +157,23 @@ export function formatDateIST(dateInput: Date | string | null | undefined): stri
     year: "numeric",
   }).format(date);
 }
+
+/**
+ * Returns UTC Date boundaries corresponding to 00:00:00.000 and 23:59:59.999 in Asia/Kolkata (IST).
+ */
+export function getIstDayBounds(now = new Date()): { start: Date; end: Date } {
+  const istString = now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+  const istNow = new Date(istString);
+  const utcMidnightIst = Date.UTC(
+    istNow.getFullYear(),
+    istNow.getMonth(),
+    istNow.getDate(),
+    0,
+    0,
+    0,
+    0
+  );
+  const start = new Date(utcMidnightIst - 5.5 * 60 * 60 * 1000);
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000 - 1);
+  return { start, end };
+}

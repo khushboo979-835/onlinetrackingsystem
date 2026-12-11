@@ -12,6 +12,7 @@ import {
   LogOut, 
   Building2,
   Boxes,
+  Truck,
   Menu,
   X
 } from "lucide-react";
@@ -35,6 +36,7 @@ export default function AppNav({ user }: AppNavProps) {
     { href: "/followups", label: "Follow-ups", icon: CalendarCheck, color: "text-amber-400" },
     { href: "/customers", label: "Parties", icon: Users, color: "text-emerald-400" },
     { href: "/orders", label: "Orders", icon: FileSpreadsheet, color: "text-indigo-400" },
+    { href: "/tracking", label: "Tracking", icon: Truck, color: "text-cyan-400" },
     { href: "/godown", label: "Godown", icon: Boxes, color: "text-orange-400" },
   ];
 

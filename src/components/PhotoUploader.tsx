@@ -52,6 +52,7 @@ export default function PhotoUploader({
   const [selectedKind, setSelectedKind] = useState<AttachmentKind>(kind);
   const [uploadStage, setUploadStage] = useState(stage);
   const [activeStageFilter, setActiveStageFilter] = useState<string>("ALL");
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -185,6 +186,32 @@ export default function PhotoUploader({
     }
   };
 
+  const handleToggleVisibility = async (att: AttachmentItem) => {
+    setTogglingId(att.id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/orders/${orderId}/attachments/${att.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visibleToCustomer: !att.visibleToCustomer }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error?.message || "Failed to update visibility");
+      }
+      setAttachments((prev) =>
+        prev.map((a) =>
+          a.id === att.id ? { ...a, visibleToCustomer: json.data.visibleToCustomer } : a
+        )
+      );
+      if (onUploadSuccess) onUploadSuccess();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to update visibility");
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
   const handleDelete = async (attId: string) => {
     if (!confirm("Are you sure you want to delete this photo/file?")) return;
 
@@ -243,7 +270,9 @@ export default function PhotoUploader({
             >
               <option value="PHOTO">Photo</option>
               <option value="BILTY">Bilty / LR Receipt</option>
+              <option value="POD">POD (Delivery Proof)</option>
               <option value="PAYMENT_PROOF">Payment Proof</option>
+              <option value="PARTY_DOCUMENT">Party PO / Document</option>
               <option value="PDF">PDF Document</option>
               <option value="OTHER">Other</option>
             </select>
@@ -400,22 +429,25 @@ export default function PhotoUploader({
                     </div>
                   )}
 
-                  {/* Stage & Public Visibility Badges */}
+                  {/* Stage & Public Visibility Badges (Clickable Toggle) */}
                   <div className="absolute top-1.5 left-1.5 flex flex-col gap-1">
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-slate-900/80 text-white">
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-slate-900/80 text-white w-fit">
                       {att.stage}
                     </span>
-                    {att.visibleToCustomer ? (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-600 text-white shadow-sm">
-                        <Eye className="w-3 h-3" />
-                        <span>Public</span>
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-800/80 text-white">
-                        <EyeOff className="w-3 h-3" />
-                        <span>Internal</span>
-                      </span>
-                    )}
+                    <button
+                      type="button"
+                      disabled={togglingId === att.id}
+                      onClick={() => handleToggleVisibility(att)}
+                      title="Toggle visibility on customer tracking link"
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold shadow-sm transition w-fit ${
+                        att.visibleToCustomer
+                          ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                          : "bg-slate-800/85 hover:bg-slate-900 text-white"
+                      }`}
+                    >
+                      {att.visibleToCustomer ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                      <span>{att.visibleToCustomer ? "Show to Customer: ON" : "Internal Only"}</span>
+                    </button>
                   </div>
 
                   {/* Delete Button */}

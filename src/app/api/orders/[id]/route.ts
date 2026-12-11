@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { Order } from "@/models/Order";
+import { Customer } from "@/models/Customer";
 import { Payment } from "@/models/Payment";
 import { Activity } from "@/models/Activity";
+import { getOrInitializeSettings } from "@/models/Settings";
 import { getSessionUser, unauthorizedResponse, notFoundResponse, badRequestResponse } from "@/lib/session";
 import { ownerScope } from "@/lib/scope";
 import { updateOrderSchema } from "@/lib/validators/order";
@@ -204,6 +206,25 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
 
     const data = parsed.data;
 
+    // Rule: Issued invoices are locked; only Admin can edit with written reason
+    const isModifyingFinancials = Boolean(
+      data.items ||
+        data.discountPercent !== undefined ||
+        data.gstPercent !== undefined ||
+        data.freight !== undefined
+    );
+
+    if (order.invoiceLocked && isModifyingFinancials) {
+      if (user.role !== "admin") {
+        return badRequestResponse(
+          "Issued invoice is locked. Only Admin can edit an issued invoice with a reason."
+        );
+      }
+      if (!body.editReason || !String(body.editReason).trim()) {
+        return badRequestResponse("A written edit reason is required to modify a locked invoice.");
+      }
+    }
+
     // Rule: Allow editing items only while stage is QUOTATION (after that, only admin with reason, and log it)
     if (data.items) {
       if (order.stage !== "QUOTATION" && user.role !== "admin") {
@@ -213,14 +234,27 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
 
     const previousGrandTotal = order.grandTotal;
 
-    // If items, discount, GST, or freight changed, recalculate totals server-side
-    if (data.items || data.discountPercent !== undefined || data.gstPercent !== undefined || data.freight !== undefined) {
+    // If items, discount, GST, or freight changed, recalculate totals server-side with Settings & Customer state
+    if (isModifyingFinancials) {
+      const [settings, customer] = await Promise.all([
+        getOrInitializeSettings(),
+        Customer.findById(order.customerId).select("state").lean(),
+      ]);
+
       const itemsToCalculate = data.items || order.items;
       const discountToUse = data.discountPercent !== undefined ? data.discountPercent : order.discountPercent;
       const gstToUse = data.gstPercent !== undefined ? data.gstPercent : order.gstPercent;
       const freightToUse = data.freight !== undefined ? data.freight : order.freight;
 
-      const totals = calculateOrderTotals(itemsToCalculate, discountToUse, gstToUse, freightToUse);
+      const totals = calculateOrderTotals(
+        itemsToCalculate,
+        discountToUse,
+        gstToUse,
+        freightToUse,
+        settings.state,
+        customer?.state,
+        settings.freightGstMode
+      );
 
       order.items = totals.items.map((it) => ({
         ...it,
@@ -238,17 +272,18 @@ export async function PATCH(req: NextRequest, props: RouteParams) {
       order.roundOff = totals.roundOff;
       order.grandTotal = totals.grandTotal;
 
-      // If items modified by admin after QUOTATION stage, record activity log
-      if (order.stage !== "QUOTATION" && user.role === "admin" && data.items) {
+      // Audit log if items modified after QUOTATION or if locked invoice edited by Admin
+      if ((order.stage !== "QUOTATION" && user.role === "admin" && data.items) || order.invoiceLocked) {
         await Activity.create({
           ownerId: order.ownerId,
           orderId: order._id,
-          action: "ITEMS_EDITED_BY_ADMIN",
+          action: order.invoiceLocked ? "INVOICE_EDITED_BY_ADMIN" : "ITEMS_EDITED_BY_ADMIN",
           fromStage: order.stage,
           toStage: order.stage,
           byUserId: new mongoose.Types.ObjectId(user.id),
           meta: {
             reason: body.editReason || "Admin item adjustments",
+            invoiceNo: order.invoiceNo || undefined,
             stage: order.stage,
             previousGrandTotal,
             newGrandTotal: order.grandTotal,

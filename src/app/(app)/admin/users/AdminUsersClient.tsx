@@ -7,6 +7,7 @@ interface UserItem {
   id: string;
   name: string;
   email: string;
+  username?: string;
   role: "admin" | "staff";
   isActive: boolean;
   createdAt: string;
@@ -21,6 +22,7 @@ export default function AdminUsersClient() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
+  const [newUsername, setNewUsername] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [newRole, setNewRole] = useState<"admin" | "staff">("staff");
   const [submitting, setSubmitting] = useState(false);
@@ -30,6 +32,15 @@ export default function AdminUsersClient() {
   const [resetModalUserId, setResetModalUserId] = useState<string | null>(null);
   const [resetPasswordText, setResetPasswordText] = useState("");
   const [resetting, setResetting] = useState(false);
+
+  // Admin Own Profile / Credentials Change State
+  const [showAdminCredsModal, setShowAdminCredsModal] = useState(false);
+  const [credCurrentPassword, setCredCurrentPassword] = useState("");
+  const [credNewEmail, setCredNewEmail] = useState("");
+  const [credNewPassword, setCredNewPassword] = useState("");
+  const [credError, setCredError] = useState<string | null>(null);
+  const [credSuccess, setCredSuccess] = useState<string | null>(null);
+  const [updatingCreds, setUpdatingCreds] = useState(false);
 
   const fetchUsers = async () => {
     try {
@@ -64,6 +75,7 @@ export default function AdminUsersClient() {
         body: JSON.stringify({
           name: newName,
           email: newEmail,
+          username: newUsername.trim() || undefined,
           password: newPassword,
           role: newRole,
         }),
@@ -77,6 +89,7 @@ export default function AdminUsersClient() {
       setShowAddModal(false);
       setNewName("");
       setNewEmail("");
+      setNewUsername("");
       setNewPassword("");
       setNewRole("staff");
       await fetchUsers();
@@ -142,6 +155,47 @@ export default function AdminUsersClient() {
     }
   };
 
+  const handleUpdateAdminCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCredError(null);
+    setCredSuccess(null);
+
+    if (!credCurrentPassword) {
+      setCredError("Current password is required");
+      return;
+    }
+    if (!credNewEmail.trim() && !credNewPassword) {
+      setCredError("Enter a new email or a new password to update");
+      return;
+    }
+
+    setUpdatingCreds(true);
+    try {
+      const res = await fetch("/api/admin/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: credCurrentPassword,
+          newEmail: credNewEmail.trim() || undefined,
+          newPassword: credNewPassword || undefined,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error?.message || "Failed to update admin credentials");
+      }
+
+      setCredSuccess("Admin credentials updated! Please sign in again with your new details if changed.");
+      setCredCurrentPassword("");
+      setCredNewPassword("");
+      await fetchUsers();
+    } catch (err: unknown) {
+      setCredError(err instanceof Error ? err.message : "Failed to update credentials");
+    } finally {
+      setUpdatingCreds(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Top Header */}
@@ -152,13 +206,26 @@ export default function AdminUsersClient() {
             Admin console: Create staff members, activate/deactivate accounts, or reset passwords.
           </p>
         </div>
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm shadow-sm transition active:scale-[0.98]"
-        >
-          <UserPlus className="w-4 h-4" />
-          <span>Add New Staff</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => {
+              setCredError(null);
+              setCredSuccess(null);
+              setShowAdminCredsModal(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium text-sm shadow-sm transition"
+          >
+            <KeyRound className="w-4 h-4 text-slate-600" />
+            <span>Change My Email / Password</span>
+          </button>
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm shadow-sm transition active:scale-[0.98]"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>Add New Staff</span>
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -197,7 +264,12 @@ export default function AdminUsersClient() {
                 {users.map((u) => (
                   <tr key={u.id} className="hover:bg-slate-50/80 transition">
                     <td className="px-6 py-4 font-semibold text-slate-900">{u.name}</td>
-                    <td className="px-6 py-4 font-mono text-xs">{u.email}</td>
+                    <td className="px-6 py-4 font-mono text-xs">
+                      <div>{u.email}</div>
+                      {u.username && (
+                        <div className="text-[11px] text-slate-400">@{u.username}</div>
+                      )}
+                    </td>
                     <td className="px-6 py-4">
                       <span
                         className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
@@ -291,9 +363,22 @@ export default function AdminUsersClient() {
                 <input
                   type="email"
                   required
-                  placeholder="ramesh@company.com"
+                  placeholder="staff@company.com"
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Username (Optional, for login)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. ramesh.sales"
+                  value={newUsername}
+                  onChange={(e) => setNewUsername(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
@@ -384,6 +469,91 @@ export default function AdminUsersClient() {
                 >
                   {resetting && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Update Password</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Own Email / Password Modal */}
+      {showAdminCredsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <h3 className="text-lg font-bold text-slate-900 mb-1">Update Admin Email &amp; Password</h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Verify your current password to change your admin login email or password.
+            </p>
+
+            {credError && (
+              <div className="mb-3 p-3 rounded-lg bg-red-50 text-red-700 text-xs border border-red-200">
+                {credError}
+              </div>
+            )}
+            {credSuccess && (
+              <div className="mb-3 p-3 rounded-lg bg-emerald-50 text-emerald-700 text-xs border border-emerald-200">
+                {credSuccess}
+              </div>
+            )}
+
+            <form onSubmit={handleUpdateAdminCredentials} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Current Password *
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={credCurrentPassword}
+                  onChange={(e) => setCredCurrentPassword(e.target.value)}
+                  placeholder="Enter current password"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  New Email Address (Optional)
+                </label>
+                <input
+                  type="email"
+                  value={credNewEmail}
+                  onChange={(e) => setCredNewEmail(e.target.value)}
+                  placeholder="Leave blank to keep current email"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  New Password (Optional, min 8 chars)
+                </label>
+                <input
+                  type="password"
+                  minLength={8}
+                  value={credNewPassword}
+                  onChange={(e) => setCredNewPassword(e.target.value)}
+                  placeholder="Leave blank to keep current password"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAdminCredsModal(false)}
+                  disabled={updatingCreds}
+                  className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={updatingCreds}
+                  className="px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white transition disabled:opacity-60 flex items-center gap-1.5"
+                >
+                  {updatingCreds && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Save Credentials</span>
                 </button>
               </div>
             </form>

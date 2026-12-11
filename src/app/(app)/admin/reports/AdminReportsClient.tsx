@@ -15,6 +15,19 @@ interface StaffReport {
   totalCollected: number;
   pendingBalance: number;
   lateFollowUps: number;
+  scansToday?: number;
+  scansTotal?: number;
+}
+
+interface ScanUsageRow {
+  userId: string;
+  name: string;
+  role: string;
+  scansToday: number;
+  dailyLimit: number;
+  scansTotal: number;
+  failedScans: number;
+  tokensUsed: number;
 }
 
 interface ReportSummary {
@@ -24,10 +37,14 @@ interface ReportSummary {
   totalCollected: number;
   totalPendingBalance: number;
   totalLateFollowUps: number;
+  totalScansToday?: number;
+  totalScansAllTime?: number;
+  totalScanTokens?: number;
 }
 
 export default function AdminReportsClient() {
   const [reports, setReports] = useState<StaffReport[]>([]);
+  const [scanUsage, setScanUsage] = useState<ScanUsageRow[]>([]);
   const [summary, setSummary] = useState<ReportSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +55,7 @@ export default function AdminReportsClient() {
       .then((json) => {
         if (json.ok) {
           setReports(json.data.reports);
+          setScanUsage(json.data.scanUsage || []);
           setSummary(json.data.summary);
         } else {
           setError(json.error?.message || "Failed to load reports");
@@ -128,6 +146,7 @@ export default function AdminReportsClient() {
                 <th className="px-5 py-3.5">Collected</th>
                 <th className="px-5 py-3.5">Pending Balance</th>
                 <th className="px-5 py-3.5">Late Follow-ups</th>
+                <th className="px-5 py-3.5 text-right">Scans (Today / Total)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -158,6 +177,9 @@ export default function AdminReportsClient() {
                       <span className="text-xs text-emerald-600 font-medium">0 (All On Time)</span>
                     )}
                   </td>
+                  <td className="px-5 py-4 text-right font-mono text-xs font-semibold text-indigo-700">
+                    {staff.scansToday ?? 0} / {staff.scansTotal ?? 0}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -170,12 +192,64 @@ export default function AdminReportsClient() {
                   <td className="px-5 py-3.5 font-mono text-emerald-700">{formatINR(summary.totalCollected)}</td>
                   <td className="px-5 py-3.5 font-mono text-red-600">{formatINR(summary.totalPendingBalance)}</td>
                   <td className="px-5 py-3.5 font-mono">{summary.totalLateFollowUps}</td>
+                  <td className="px-5 py-3.5 text-right font-mono text-indigo-700">
+                    {summary.totalScansToday ?? 0} / {summary.totalScansAllTime ?? 0}
+                  </td>
                 </tr>
               </tfoot>
             )}
           </table>
         </div>
       </div>
+
+      {/* Document Scan Usage Log Summary */}
+      {scanUsage.length > 0 && (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">AI Document Scan Usage</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Daily quota and cumulative scans per user ({summary?.totalScanTokens?.toLocaleString() || 0} total AI tokens).
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-600">
+              <thead className="bg-slate-50 font-semibold uppercase text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th className="px-5 py-3">User</th>
+                  <th className="px-5 py-3">Role</th>
+                  <th className="px-5 py-3 text-right">Today / Daily Limit</th>
+                  <th className="px-5 py-3 text-right">Total Successful</th>
+                  <th className="px-5 py-3 text-right">Failed</th>
+                  <th className="px-5 py-3 text-right">Tokens Used</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {scanUsage.map((row) => (
+                  <tr key={row.userId} className="hover:bg-slate-50/50">
+                    <td className="px-5 py-3 font-semibold text-slate-900">{row.name}</td>
+                    <td className="px-5 py-3 uppercase text-[11px] font-bold text-slate-500">{row.role}</td>
+                    <td className="px-5 py-3 text-right font-mono font-bold text-blue-700">
+                      {row.scansToday} / {row.dailyLimit}
+                    </td>
+                    <td className="px-5 py-3 text-right font-mono font-semibold text-emerald-700">
+                      {row.scansTotal}
+                    </td>
+                    <td className="px-5 py-3 text-right font-mono text-red-600">
+                      {row.failedScans}
+                    </td>
+                    <td className="px-5 py-3 text-right font-mono text-slate-700">
+                      {row.tokensUsed.toLocaleString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

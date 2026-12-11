@@ -1,7 +1,19 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Building2, Landmark, FileText, Settings as SettingsIcon, Save, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import Image from "next/image";
+import {
+  Building2,
+  Landmark,
+  FileText,
+  Settings as SettingsIcon,
+  Save,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Upload,
+} from "lucide-react";
+import { compressImage } from "@/lib/compress";
 
 interface SettingsData {
   companyName: string;
@@ -56,8 +68,69 @@ export default function SettingsClient() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const logoInputRef = useRef<HTMLInputElement>(null);
+
+  async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const rawFile = e.target.files?.[0];
+    if (!rawFile) return;
+
+    if (!rawFile.type.startsWith("image/")) {
+      setErrorMsg("Please select an image file (PNG, JPG, WebP) for the company logo.");
+      return;
+    }
+    if (rawFile.size > 10 * 1024 * 1024) {
+      setErrorMsg("Logo file size must not exceed 10MB.");
+      return;
+    }
+
+    setUploadingLogo(true);
+    setErrorMsg("");
+    try {
+      const compressed = await compressImage(rawFile, 800, 0.9);
+      const signRes = await fetch("/api/uploads/sign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          purpose: "logo",
+          fileSize: compressed.size,
+          fileType: compressed.type,
+        }),
+      });
+      const signJson = await signRes.json();
+      if (!signRes.ok || !signJson.ok) {
+        throw new Error(signJson.error?.message || "Failed to authorize logo upload");
+      }
+
+      const { signature, timestamp, apiKey, cloudName, folder } = signJson.data;
+      const uploadForm = new FormData();
+      uploadForm.append("file", compressed);
+      uploadForm.append("api_key", apiKey);
+      uploadForm.append("timestamp", String(timestamp));
+      uploadForm.append("signature", signature);
+      uploadForm.append("folder", folder);
+
+      const uploadRes = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`, {
+        method: "POST",
+        body: uploadForm,
+      });
+      const uploadJson = await uploadRes.json();
+      const uploadedUrl = uploadJson.secure_url || uploadJson.url;
+      if (!uploadRes.ok || !uploadedUrl) {
+        throw new Error(uploadJson?.error?.message || "Logo upload failed");
+      }
+
+      setFormData((prev) => ({ ...prev, logoUrl: uploadedUrl }));
+      setSuccessMsg("Logo uploaded. Click 'Save Settings' to apply it to documents.");
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to upload logo");
+    } finally {
+      setUploadingLogo(false);
+      if (e.target) e.target.value = "";
+    }
+  }
 
   useEffect(() => {
     fetchSettings();
@@ -182,7 +255,7 @@ export default function SettingsClient() {
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 value={formData.companyName}
                 onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
-                placeholder="e.g. Mahavir Steel & Shuttering Works"
+                placeholder="e.g. Your Company Name Pvt Ltd"
               />
             </div>
             <div>
@@ -194,7 +267,7 @@ export default function SettingsClient() {
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm font-mono uppercase focus:border-blue-500 focus:outline-none"
                 value={formData.gstin}
                 onChange={(e) => setFormData({ ...formData, gstin: e.target.value.toUpperCase() })}
-                placeholder="e.g. 04AAAAA0000A1Z5"
+                placeholder="e.g. 22ABCDE1234F1Z5"
               />
             </div>
             <div className="md:col-span-2">
@@ -260,15 +333,53 @@ export default function SettingsClient() {
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
               />
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Company Logo URL</label>
-              <input
-                type="url"
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-                value={formData.logoUrl || ""}
-                onChange={(e) => setFormData({ ...formData, logoUrl: e.target.value })}
-                placeholder="https://res.cloudinary.com/.../logo.png"
-              />
+            <div className="md:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">Company Logo (Printed on PDFs &amp; Tracking)</label>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <input
+                  type="url"
+                  className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                  value={formData.logoUrl || ""}
+                  onChange={(e) => setFormData({ ...formData, logoUrl: e.target.value })}
+                  placeholder="https://res.cloudinary.com/.../logo.png"
+                />
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={handleLogoUpload}
+                />
+                <button
+                  type="button"
+                  disabled={uploadingLogo}
+                  onClick={() => logoInputRef.current?.click()}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 disabled:opacity-60"
+                >
+                  {uploadingLogo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                  <span>{uploadingLogo ? "Uploading..." : "Upload Logo"}</span>
+                </button>
+              </div>
+              {formData.logoUrl && (
+                <div className="mt-2 flex items-center gap-3">
+                  <div className="relative h-12 w-24 border border-slate-200 rounded bg-white p-1">
+                    <Image
+                      src={formData.logoUrl}
+                      alt="Company logo preview"
+                      fill
+                      className="object-contain"
+                      sizes="96px"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, logoUrl: "" })}
+                    className="text-xs text-red-600 hover:underline"
+                  >
+                    Remove logo
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </div>

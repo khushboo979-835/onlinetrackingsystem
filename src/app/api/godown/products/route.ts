@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
 import Product from "@/models/Product";
 import { getProductsStockSummary, recordStockMovement } from "@/lib/stock";
+import { getSessionUser, unauthorizedResponse, notFoundResponse } from "@/lib/session";
+import { extractIdempotencyKey, findIdempotentReplay, saveIdempotentResponse } from "@/lib/idempotency";
 import { z } from "zod";
 
 const createProductSchema = z.object({
@@ -12,19 +13,17 @@ const createProductSchema = z.object({
   hsn: z.string().trim().default("7308"),
   unit: z.enum(["NOS", "KG", "MTR", "SET", "SQM"]).default("NOS"),
   category: z.enum(["FINISHED", "RAW"]).default("FINISHED"),
-  defaultRate: z.number().min(0).default(0),
-  gstPercent: z.number().min(0).max(28).default(18),
-  minStockLevel: z.number().min(0).default(0),
-  openingStock: z.number().min(0).default(0),
+  defaultRate: z.coerce.number().min(0).default(0),
+  gstPercent: z.coerce.number().min(0).max(28).default(18),
+  minStockLevel: z.coerce.number().min(0).default(0),
+  openingStock: z.coerce.number().min(0).default(0),
   godownLocation: z.string().optional(),
 });
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await getSessionUser();
+    if (!user) return unauthorizedResponse();
 
     await connectDB();
 
@@ -56,19 +55,20 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
-    }
+    const user = await getSessionUser();
+    if (!user) return unauthorizedResponse();
 
-    if (session.user.role !== "admin") {
-      return NextResponse.json(
-        { ok: false, error: "Only admin can create new products" },
-        { status: 403 }
-      );
+    if (user.role !== "admin") {
+      return notFoundResponse("Page or resource not found");
     }
 
     const body = await req.json();
+    const idemKey = extractIdempotencyKey(req, body?.idempotencyKey);
+    await connectDB();
+
+    const replay = await findIdempotentReplay(idemKey, user.id, "CREATE_PRODUCT");
+    if (replay) return replay;
+
     const parsed = createProductSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -76,8 +76,6 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-
-    await connectDB();
 
     const existing = await Product.findOne({ sku: parsed.data.sku });
     if (existing) {
@@ -110,12 +108,12 @@ export async function POST(req: NextRequest) {
         productId: product._id,
         type: "OPENING",
         qty: parsed.data.openingStock,
-        byUserId: session.user.id,
+        byUserId: user.id,
         note: "Initial opening stock entered during product creation",
       });
     }
 
-    return NextResponse.json({
+    const responsePayload = {
       ok: true,
       data: {
         product: {
@@ -125,7 +123,11 @@ export async function POST(req: NextRequest) {
           openingStock: product.openingStock,
         },
       },
-    }, { status: 201 });
+    };
+
+    await saveIdempotentResponse(idemKey, user.id, "CREATE_PRODUCT", 201, responsePayload);
+
+    return NextResponse.json(responsePayload, { status: 201 });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to create product";
     return NextResponse.json({ ok: false, error: msg }, { status: 500 });

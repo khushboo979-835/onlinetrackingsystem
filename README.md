@@ -1,159 +1,133 @@
-# Manufacturing Order Tracking & Follow-up Web App
+# Order Tracking, Godown & Follow-up System
 
-A production-ready ERP and customer pipeline web application designed specifically for Indian manufacturing companies (shuttering plates, scaffolding, cuplock systems, props, jacks, and steel construction materials).
+A production-ready ERP and order tracking web application built for Indian manufacturing businesses (shuttering plates, scaffolding, cuplock systems, props, jacks, and steel construction materials).
 
-Built with **Next.js 15 App Router**, **TypeScript (Strict)**, **React 19**, **Tailwind CSS**, **MongoDB Atlas (Mongoose)**, **Auth.js v5**, **Cloudinary**, and **Anthropic Claude 3.5 Sonnet**.
-
----
-
-## 🏗 Business Problem Solved
-Small manufacturing units deal with multiple parties simultaneously:
-`Quotation Sent` → `Advance Payment Received` → `Manufacturing (Production)` → `Shipping (Bilty / LR / Challan)` → `Delivered`.
-
-Old parties often get neglected while new ones arrive. This application enforces:
-1. **The Data Wall (`ownerScope`)**: Each staff member strictly manages their own parties, quotations, shipments, and follow-ups. Parties never get mixed between staff.
-2. **Company-wide Godown**: Real-time inventory with on-hand, reserved, and available stock levels. Reservation breakdowns by party are admin-only.
-3. **Daily Follow-ups Pipeline**: Late, Today, and Next 7 Days tabs with direct phone dialer and WhatsApp click-to-chat links.
-4. **Stage Rule Engine**: Enforced forward-only progression for staff with advance payment and production checks. Admin override with audit logging.
-5. **Direct Browser Uploads**: Bypasses server payload limits by uploading directly to Cloudinary with backend cryptographic signing.
-6. **Instant PDF Generation**: Generates formatted Quotations, Proforma/Tax Invoices, and Delivery Challans with Indian currency formatting and GST state split (CGST+SGST vs IGST).
-7. **Document Scanning (PO Scan)**: Claude 3.5 Sonnet extracts party name, GSTIN, and line items directly from PO photos or PDFs into new orders.
-8. **Public Live Tracking Page (`/track/[token]`)**: Secure link for parties with zero price/payment leaks and WhatsApp share button.
+Built with **Next.js 15 App Router**, **TypeScript (Strict)**, **React 19**, **Tailwind CSS**, **MongoDB Atlas (Mongoose)**, **Auth.js v5**, **Cloudinary**, **`@react-pdf/renderer`**, and **Anthropic Claude AI**.
 
 ---
 
-## 🛠 Tech Stack
-- **Framework**: Next.js 15.1.7 (App Router), React 19, TypeScript (Strict)
-- **Styling**: Tailwind CSS, Lucide React icons
-- **Database**: MongoDB Atlas with cached Mongoose serverless connection helper
-- **Authentication**: Auth.js (NextAuth v5 beta), Credentials provider with bcryptjs, rate limiting, and 15-minute brute-force lockout
-- **Validation**: Zod (all inputs validated server-side)
-- **Document AI**: Anthropic SDK (Claude 3.5 Sonnet) for PO extraction
-- **Media Storage**: Cloudinary signed client-side direct uploads (with canvas compression to max 1600px)
-- **PDF Engine**: `@react-pdf/renderer` in Node.js Route Handlers
-- **Testing**: Vitest unit test suite
+## Core Architecture
+
+1. **The Data Wall (`ownerScope`)** — [`src/lib/scope.ts`](src/lib/scope.ts)
+   - `admin` sees company-wide data across all staff.
+   - `staff` strictly sees only their own customers, orders, payments, shipments, follow-ups, and attachments.
+   - Accessing another user's document returns `404 Not Found` (never `403`), preventing data disclosure.
+   - Company-wide Godown (`Product` & `StockMovement`) displays stock quantities to all staff while restricting party reservation breakdowns to Admin.
+2. **Enforced Business Rules**
+   - Maximum **4 active staff accounts** enforced server-side.
+   - Sequential atomic document numbering in IST Financial Year (`QT/<FY>/0001`, `INV/<FY>/0001`, `CH/<FY>/0001`).
+   - Authoritative server-side GST & total calculations (CGST + SGST intra-state, IGST inter-state).
+   - Optimistic concurrency (`version` field) and idempotency keys (`x-idempotency-key`) preventing duplicate creates/payments/shipments.
+3. **Live Godown Inventory**
+   - Append-only `StockMovement` ledger (`OPENING`, `PURCHASE`, `PRODUCTION`, `DISPATCH`, `RETURN`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`).
+   - `On Hand`, `Reserved`, and `Available = On Hand - Reserved` computed dynamically via aggregation.
+4. **Production, Partial Shipments & Public Tracking**
+   - Item-level production progress (`IN_PRODUCTION`, `READY`, `PARTLY_DISPATCHED`, `DISPATCHED`), partial Delivery Challans & per-shipment Tax Invoices, and POD delivery tracking.
+   - Public `/track/[token]` page (no login, `noindex`, rate-limited, 60-second client refresh, zero pricing/payment exposure, `visibleToCustomer`-filtered photos only).
+5. **AI Document Scanner (`/orders/scan`)**
+   - Uploads Party PO/Quotation directly to Cloudinary -> extracts party, items, totals, and confidence scores via `@anthropic-ai/sdk` -> highlights low-confidence fields or total mismatches -> blocks **Create Order** until reviewed and confirmed.
 
 ---
 
-## 🔐 Roles and The Data Wall
+## Environment Variables
 
-Two roles exist: **`admin`** and **`staff`** (maximum 4 active staff accounts).
+Copy `.env.example` to `.env.local` for local development and set all variables in Vercel **Project Settings → Environment Variables**:
 
-### `ownerScope(user)` Rule
-Implemented in `src/lib/scope.ts`:
-- Returns `{}` for **`admin`** (full company-wide access).
-- Returns `{ ownerId: user.id }` for **`staff`** (strictly restricted to their own parties/orders).
-- Every query, read, update, and delete in API routes and server components spreads `...ownerScope(user)`.
-- If a staff member attempts to access an ID belonging to another staff member, the API returns **`404 Not Found`** (not 403), ensuring zero information disclosure.
+| Variable | Required | Description |
+| :--- | :---: | :--- |
+| `MONGODB_URI` | **Yes** | MongoDB Atlas replica-set connection string |
+| `AUTH_SECRET` | **Yes** | Random 32+ char secret (`openssl rand -base64 32`) |
+| `AUTH_URL` | **Yes** | Canonical app URL (`http://localhost:3000` or `https://your-domain.vercel.app`) |
+| `NEXT_PUBLIC_APP_URL` | **Yes** | Public app origin for tracking & sharing links |
+| `CLOUDINARY_CLOUD_NAME` | **Yes** | Cloudinary cloud name |
+| `CLOUDINARY_API_KEY` | **Yes** | Cloudinary API key |
+| `CLOUDINARY_API_SECRET` | **Yes** | Cloudinary API secret |
+| `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` | **Yes** | Cloudinary cloud name exposed to browser |
+| `ANTHROPIC_API_KEY` | Optional | Server-only API key for `/orders/scan` OCR |
+| `ANTHROPIC_MODEL` | Optional | Claude model ID (defaults to `claude-3-5-sonnet-20241022`) |
 
-### Admin Privileges
-- Add and deactivate staff accounts (max 4 active staff), reset passwords.
-- Company Settings (company name, GSTIN, bank details, logo, terms).
-- Product Master edit & stock adjustments in Godown.
-- View staff-wise performance reports and company summary.
-- Filter dashboard, orders, and follow-ups by staff.
-- Reassign a customer or order to another staff member.
-- Reverse order stages or edit issued invoices (with logged audit override).
-
----
-
-## ⚙️ Environment Variables for Vercel & Local
-
-Configure the following variables in `.env.local` locally and in Vercel **Project Settings → Environment Variables**:
-
-| Variable | Required | Description | Example |
-| :--- | :---: | :--- | :--- |
-| `MONGODB_URI` | **Yes** | MongoDB Atlas connection string | `mongodb+srv://user:pass@cluster0.xxx.mongodb.net/ordertracking` |
-| `AUTH_SECRET` | **Yes** | 32+ character random string for JWT sessions | `openssl rand -hex 32` |
-| `AUTH_URL` | **Yes** | Canonical app URL (Vercel domain or custom domain) | `https://your-domain.vercel.app` |
-| `NEXT_PUBLIC_APP_URL` | **Yes** | Public app URL for customer tracking links | `https://your-domain.vercel.app` |
-| `CLOUDINARY_CLOUD_NAME` | **Yes** | Cloudinary Cloud Name | `your_cloud_name` |
-| `CLOUDINARY_API_KEY` | **Yes** | Cloudinary API Key | `123456789012345` |
-| `CLOUDINARY_API_SECRET` | **Yes** | Cloudinary API Secret | `your_api_secret` |
-| `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`| **Yes** | Cloudinary Cloud Name for client | `your_cloud_name` |
-| `ANTHROPIC_API_KEY` | Optional | Anthropic API key for PO document OCR | `sk-ant-...` |
-| `ANTHROPIC_MODEL` | Optional | Model identifier (defaults to sonnet) | `claude-3-5-sonnet-20241022` |
+> Company legal name, address, GSTIN, bank details, UPI ID, logo, GST defaults, prefixes, and scan daily limits are stored in MongoDB (`Settings` collection) and managed at `/admin/settings`.
 
 ---
 
-## 🚀 Quick Start & Seeding
+## Setup & Operations Commands
 
-### 1. Install Dependencies
+### 1. Install Dependencies & Seed First Admin
 ```bash
 npm install
+npx tsx scripts/seed-admin.ts
+```
+Follow the interactive prompt to enter the Admin name, email, and strong password (`mustChangePassword` applies on first login for created users).
+
+### 2. Add Staff Accounts (Max 4 Active)
+1. Sign in as **Admin** at `/login`.
+2. Navigate to `/admin/users` and create up to **4 active staff accounts**.
+3. New staff users are automatically required to change their initial password upon first login.
+
+### 3. Reset Business Data (Clean Wipe)
+Wipes all operational collections (Orders, Customers, Payments, Shipments, Products, StockMovements, FollowUps, Activities, Attachments, ScanLogs, Counters) while keeping Users and Company Settings:
+```bash
+npx tsx scripts/reset-data.ts
+```
+Requires typing `DELETE ALL DATA` (and `--force` in `NODE_ENV=production`).
+
+### 4. Migrate Legacy Single-Shipping Orders & Import Products CSV
+Converts legacy orders carrying `order.shipping` fields (without `Shipment` rows) into Shipment #1 records:
+```bash
+# Preview only (default dry-run)
+npm run migrate:shipments
+
+# Apply changes
+npm run migrate:shipments -- --apply
+```
+Bulk import Godown products + opening stock from CSV (`--dry-run` default):
+```bash
+npm run import:products -- --file products.csv
+npm run import:products -- --file products.csv --apply
 ```
 
-### 2. Seed Initial Admin Account
-Creates the super-admin user:
+### 5. MongoDB Atlas Backup & Restore
+Set automated daily snapshots in MongoDB Atlas (**Backup → Continuous Cloud Backup**). For manual CLI backups:
 ```bash
-npm run seed:admin
-```
-- **Email:** `admin@mahavirsteel.com`
-- **Password:** `Admin@123456`
+# Backup
+mongodump --uri="$MONGODB_URI" --out=./backups/$(date +%Y-%m-%d)
 
-### 3. Seed Comprehensive Realistic Demo Data
-Creates 2 staff members, master Godown products with stock, 5 parties across North India, and 8 orders across all 5 stages (with advance payments, ready-to-ship orders,challans, and late follow-ups):
-```bash
-npm run seed:demo
+# Restore
+mongorestore --uri="$MONGODB_URI" --drop ./backups/YYYY-MM-DD
 ```
-- **Staff 1:** `ramesh@mahavirsteel.com` / `Staff@123456`
-- **Staff 2:** `suresh@mahavirsteel.com` / `Staff@123456`
-
-### 4. Run Development Server
-```bash
-npm run dev
-```
-Open `http://localhost:3000` in your browser.
 
 ---
 
-## 🧪 Testing & Verification
-
-Run the full Vitest unit test suite (89+ tests covering data wall isolation, stage rules, totals calculations, GST state splitting, godown reservations, challans, uploads, and public tracking privacy):
+## Quality & Build Verification
 
 ```bash
-npm run test
-```
-
-Run linter:
-```bash
+npx tsc --noEmit
 npm run lint
-```
-
-Run production build:
-```bash
+npm test
 npm run build
 ```
 
 ---
 
-## 🚢 Deploying to Vercel (Step-by-Step)
+## Deploying to Vercel
 
-1. **Push to Git**: Push your repository to GitHub / GitLab.
-2. **Import Project**: In [Vercel Dashboard](https://vercel.com), click **Add New** → **Project** and import your repository.
-3. **Configure Environment Variables**:
-   Add `MONGODB_URI`, `AUTH_SECRET`, `AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `CLOUDINARY_*`, and `ANTHROPIC_*`.
-4. **Deploy**: Click **Deploy**. Vercel will build and deploy the Next.js App Router application.
-5. **Initialize Production Database**:
-   Run the seed scripts locally targeting your Atlas production database:
-   ```bash
-   npm run seed:admin
-   ```
-6. **Set up Uptime Monitoring**:
-   Add a monitor (BetterStack, UptimeRobot, or Pingdom) hitting:
-   `https://your-domain.vercel.app/api/health`
+1. Push the repository to GitHub (`main` branch).
+2. In **Vercel Dashboard**, click **Add New → Project** and import the repository.
+3. Under **Environment Variables**, add `MONGODB_URI`, `AUTH_SECRET`, `AUTH_URL`, `NEXT_PUBLIC_APP_URL`, `CLOUDINARY_*`, `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`, `ANTHROPIC_API_KEY`, and `ANTHROPIC_MODEL`.
+4. Ensure MongoDB Atlas **Network Access** permits Vercel IP connections (`0.0.0.0/0` or Atlas Vercel Integration).
+5. Trigger **Deploy**.
+6. Run `npx tsx scripts/seed-admin.ts` targeting the production `MONGODB_URI` to create your live Admin account.
+7. Configure uptime monitoring (UptimeRobot / BetterStack) against `https://your-domain.vercel.app/api/health`.
 
 ---
 
-## ✅ Production Go-Live Checklist
+## Production Go-Live Checklist
 
-- [ ] **MongoDB Atlas Whitelist**: Ensure Network Access allows `0.0.0.0/0` (includes all serverless Vercel IP nodes).
-- [ ] **Admin Credentials**: Log in with initial admin account, update email and set a strong master password.
-- [ ] **Company Profile**: Complete company legal name, address, GSTIN, and Bank A/C details in `/admin/settings`.
-- [ ] **Staff Accounts**: Add up to 4 staff accounts in `/admin/users` and distribute credentials.
-- [ ] **Godown Catalog**: Import or enter standard products (plates, cuplock, props, jacks) in `/godown`.
-- [ ] **Direct Cloudinary Uploads**: Verify image and PDF uploads for receipts and bilty in order attachments.
-- [ ] **Delivery Challans**: Confirm serial numbering (`CH/<FY>/0001`) and PDF generation for partial shipments.
-- [ ] **Customer Tracking Privacy**: Open a public tracking link (`/track/[token]`) in incognito to verify zero price/rate leaks.
-- [ ] **Mobile Responsiveness**: Test `/dashboard`, `/orders`, and `/godown` on mobile device or responsive emulator (360px width).
-- [ ] **Daily Follow-ups**: Verify overdue follow-ups display red badges and quick WhatsApp/Call links work properly.
+- [ ] **Backups Verified**: MongoDB Atlas snapshots enabled and one manual `mongodump` backup verified.
+- [ ] **Real Admin & Settings**: Initial Admin created; company name, logo, GSTIN, state, bank/UPI details, prefixes, and terms saved in `/admin/settings`.
+- [ ] **Real Users Added**: Up to 4 active staff accounts created in `/admin/users`; first-login password change verified.
+- [ ] **Real Products & Opening Stock**: Shuttering plates / steel products imported or created in `/godown` with accurate HSN codes and minimum stock thresholds.
+- [ ] **One Real Order End-to-End**: Create party -> create quotation (or test `/orders/scan`) -> download Quotation PDF (`₹` renders cleanly) -> record Advance payment -> log Production (`In production X%`) -> dispatch partial Shipment & verify Challan/Invoice PDF -> mark Delivered with POD photo -> confirm stage transitions to `DELIVERED` and stock On Hand/Reserved updates accurately.
+- [ ] **Data Wall Test**: Sign in as Staff A, verify Staff B's customer/order IDs return `404`, and confirm reservation party details remain hidden on `/godown` while Admin `/admin/reports` shows full pipeline & scan usage.
+- [ ] **Public Link Privacy Test**: Open `/track/[token]` in Incognito; verify zero prices, payments, or internal notes are visible and 60s refresh works.
+- [ ] **Mobile Phone Test (360px)**: Verify login, global search, dashboard cards, `/orders/new`, `/orders/[id]`, `/followups` Call/WhatsApp links, `/godown`, and `/orders/scan` camera capture on a real mobile screen or 360px viewport.
